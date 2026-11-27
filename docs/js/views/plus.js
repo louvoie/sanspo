@@ -2,11 +2,12 @@
 
 import { h, icon, toast, safe, confirmDialog, field, dateInput, numInput, copyText, buzz } from '../ui.js';
 import { state, itemsOf, getSetting, setSetting, snapshot, replaceAllData, entriesOf } from '../store.js';
-import { todayKey, addDays, fmtDate, fmtDateTime, isKey } from '../time.js';
+import { todayKey, addDays, fmtDate, fmtDateTime, isKey, dayKey } from '../time.js';
 import { KINDS, fmtNum, parseNum, isNum } from '../model.js';
 import { buildExport, EXPORT_SECTIONS } from '../exporter.js';
 import { makeBackup, parseBackup, backupFileName } from '../backup.js';
 import { refresh, go } from '../nav.js';
+import { applyTheme } from '../theme.js';
 import { editItem, emptyState, sectionLabel, row, itemSubtitle, moveItem, labelOf } from './common.js';
 
 const el = h;
@@ -30,7 +31,7 @@ function backupStatusText() {
 
 // ---------- Menu ----------
 
-const LIST_ORDER = ['cardio', 'cardioMeasure', 'exercise', 'sport', 'symptom', 'treatment', 'measureType'];
+const LIST_ORDER = ['cardio', 'cardioMeasure', 'exercise', 'session', 'sport', 'symptom', 'treatment', 'measureType'];
 
 export function plusMain() {
   const late = (daysSinceBackup() ?? Infinity) > 14 && state.entries.size > 0;
@@ -117,19 +118,31 @@ export function exportView() {
     if (navigator.share) {
       try {
         await navigator.share({ title: 'Suivi sport et santé', text });
+        await setSetting('lastExport', Date.now());
         return;
       } catch (err) {
         if (err?.name === 'AbortError') return;
       }
     }
     const ok = await copyText(text);
+    if (ok) await setSetting('lastExport', Date.now());
     toast(ok ? 'Partage indisponible : le texte est copié dans le presse-papiers.' : 'Partage et copie impossibles.', { error: !ok });
   });
 
   const copy = safe(async () => {
     const ok = await copyText(generate());
+    if (ok) await setSetting('lastExport', Date.now());
     toast(ok ? 'Texte copié dans le presse-papiers.' : 'Copie impossible.', { error: !ok });
   });
+
+  const lastExport = getSetting('lastExport');
+  const sinceLast = () => {
+    exp.from = dayKey(lastExport);
+    exp.to = t;
+    fromIn.value = exp.from;
+    toIn.value = exp.to;
+    update();
+  };
 
   return {
     title: 'Export pour Claude coach',
@@ -144,6 +157,7 @@ export function exportView() {
         h('button', { type: 'button', class: 'chip', onclick: () => setRange(7) }, '7 jours'),
         h('button', { type: 'button', class: 'chip', onclick: () => setRange(14) }, '14 jours'),
         h('button', { type: 'button', class: 'chip', onclick: () => setRange(30) }, '30 jours'),
+        lastExport ? h('button', { type: 'button', class: 'chip', onclick: sinceLast }, `Depuis le dernier export (${fmtDate(lastExport)})`) : null,
       ),
       sectionLabel('Sections'),
       h('div', { class: 'card pad checks' }, checks),
@@ -184,28 +198,31 @@ export function backupView() {
     refresh();
   });
 
+  // Chrome refuse de partager un fichier .json : le même contenu part en .txt (la restauration accepte les deux).
+  const shareName = (name) => name.replace(/\.json$/, '.txt');
   const shareFile = safe(async () => {
     const { now, name, blob } = buildFile();
-    const file = new File([blob], name, { type: 'application/json' });
+    const file = new File([blob], shareName(name), { type: 'text/plain' });
     try {
-      await navigator.share({ files: [file], title: name });
+      await navigator.share({ files: [file], title: shareName(name) });
     } catch (err) {
       if (err?.name === 'AbortError') return;
       throw new Error('Envoi impossible : utilisez « Enregistrer le fichier ».');
     }
     await setSetting('lastBackup', now);
+    buzz(40);
     toast('Sauvegarde envoyée.');
     refresh();
   });
 
   let canShareFiles = false;
   try {
-    canShareFiles = !!navigator.canShare?.({ files: [new File(['{}'], 'test.json', { type: 'application/json' })] });
+    canShareFiles = !!navigator.canShare?.({ files: [new File(['{}'], 'test.txt', { type: 'text/plain' })] });
   } catch {
     canShareFiles = false;
   }
 
-  const fileIn = h('input', { type: 'file', accept: '.json,application/json', class: 'offscreen', 'aria-hidden': 'true' });
+  const fileIn = h('input', { type: 'file', accept: '.json,.txt,application/json,text/plain', class: 'offscreen', 'aria-hidden': 'true' });
   fileIn.addEventListener(
     'change',
     safe(async () => {
@@ -221,6 +238,7 @@ export function backupView() {
       );
       if (!ok) return;
       await replaceAllData(parsed.data, { lastBackup: parsed.exportedAt ?? null });
+      applyTheme(getSetting('theme') || 'auto');
       buzz([60, 40, 60]);
       toast('Données restaurées.');
       go('#/plus');
@@ -239,9 +257,14 @@ export function backupView() {
         h('p', { class: 'muted small' }, 'Les données n’existent que sur ce téléphone. Une sauvegarde régulière évite de tout perdre en cas de panne, de perte ou de réinitialisation.'),
       ),
       sectionLabel('Sauvegarder'),
-      h('button', { type: 'button', class: 'btn btn-primary btn-big', onclick: download }, icon('download'), 'Enregistrer le fichier'),
-      h('p', { class: 'hint' }, `Fichier ${backupFileName()} dans Téléchargements. Rangez-le ensuite où vous voulez (Google Drive, PC…).`),
-      canShareFiles ? h('button', { type: 'button', class: 'btn btn-secondary', onclick: shareFile }, icon('share'), 'Envoyer le fichier (Drive, e-mail…)') : null,
+      canShareFiles
+        ? [
+            h('button', { type: 'button', class: 'btn btn-primary btn-big', onclick: shareFile }, icon('share'), 'Envoyer vers Google Drive…'),
+            h('p', { class: 'hint' }, `Choisissez « Drive » (ou e-mail…) dans le menu de partage. Fichier ${shareName(backupFileName())}.`),
+          ]
+        : null,
+      h('button', { type: 'button', class: 'btn ' + (canShareFiles ? 'btn-secondary' : 'btn-primary btn-big'), onclick: download }, icon('download'), 'Enregistrer dans Téléchargements'),
+      h('p', { class: 'hint' }, `Fichier ${backupFileName()}. Rangez-le ensuite où vous voulez (Google Drive, PC…).`),
       sectionLabel('Restaurer'),
       h('p', { class: 'hint' }, 'Importer un fichier de sauvegarde remplace toutes les données actuelles (après confirmation).'),
       h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => fileIn.click() }, icon('upload'), 'Choisir un fichier de sauvegarde'),

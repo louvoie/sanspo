@@ -11,6 +11,8 @@ import {
   refText,
   outOfRange,
   cardioMeasureText,
+  isNum,
+  fmtNum,
 } from './model.js';
 
 export const EXPORT_SECTIONS = [
@@ -135,6 +137,9 @@ export function buildExport({ items, entries, from, to, sections }) {
 
   const out = [`# Suivi sport et santé — du ${fmtKey(from)} au ${fmtKey(to)}`, ''];
 
+  const summary = buildSummary(sorted, sel, inRange, byId, nameOf);
+  if (summary.length) out.push('## Résumé de la période', ...summary, '');
+
   if (preamble.length) {
     out.push('## Traitements en cours sur la période', ...preamble, '');
   }
@@ -166,6 +171,54 @@ export function buildExport({ items, entries, from, to, sections }) {
   if (!keys.length && !preamble.length) out.push('Aucune saisie sur cette période pour les sections choisies.', '');
 
   return out.join('\n').trimEnd() + '\n';
+}
+
+/** Chiffres clés de la période : nombre de séances, durées, évolution des poids. */
+function buildSummary(sorted, sel, inRange, byId, nameOf) {
+  const lines = [];
+  const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+  const of = (kind) => sorted.filter((e) => e.kind === kind && inRange(dayKey(e.at)));
+
+  if (sel.has('strength')) {
+    const list = of('strength');
+    if (list.length) {
+      const days = new Set(list.map((e) => dayKey(e.at))).size;
+      lines.push(`- Musculation : ${plural(days, 'séance', 'séances')}, ${plural(list.length, 'exercice saisi', 'exercices saisis')}`);
+      const byEx = new Map();
+      for (const e of list) if (isNum(e.weight)) (byEx.get(e.itemId) || byEx.set(e.itemId, []).get(e.itemId)).push(e.weight);
+      const changes = [];
+      for (const [id, ws] of byEx) {
+        if (ws.length > 1 && ws[0] !== ws[ws.length - 1]) changes.push(`${nameOf(id)} ${fmtNum(ws[0])} → ${fmtNum(ws[ws.length - 1])} kg`);
+      }
+      if (changes.length) lines.push(`- Évolution des poids : ${changes.join(' ; ')}`);
+      const hard = list.filter((e) => (e.feel || []).includes('hard')).length;
+      const easy = list.filter((e) => (e.feel || []).length && (e.feel || []).slice(0, e.sets).every((f) => f === 'easy')).length;
+      if (hard || easy) {
+        lines.push(`- Ressenti : ${plural(hard, 'exercice avec au moins une série difficile', 'exercices avec au moins une série difficile')}, ${plural(easy, 'exercice entièrement facile', 'exercices entièrement faciles')}`);
+      }
+    }
+  }
+  if (sel.has('cardio')) {
+    const list = of('cardio');
+    if (list.length) {
+      const total = list.reduce((s, e) => s + (e.durationSec || 0), 0);
+      lines.push(`- Cardio : ${plural(list.length, 'séance', 'séances')}, ${fmtDuration(total)} au total`);
+    }
+  }
+  if (sel.has('sport')) {
+    const list = of('sport');
+    if (list.length) lines.push(`- Autres sports : ${plural(list.length, 'séance', 'séances')}`);
+  }
+  if (sel.has('symptom')) {
+    const list = of('symptom');
+    if (list.length) lines.push(`- Symptômes : ${plural(list.length, 'occurrence notée', 'occurrences notées')}`);
+  }
+  if (sel.has('measure')) {
+    const list = of('measure');
+    const out = list.filter((e) => outOfRange(byId.get(e.itemId), e.value)).length;
+    if (list.length) lines.push(`- Mesures : ${plural(list.length, 'valeur', 'valeurs')}${out ? `, dont ${out} hors des valeurs de référence` : ''}`);
+  }
+  return lines;
 }
 
 function oneLine(s) {

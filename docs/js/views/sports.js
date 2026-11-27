@@ -5,7 +5,7 @@ import { itemsOf, entriesOf, commit, putEntry, newId, itemName, item } from '../
 import { fmtTime, fmtDate, fmtDuration, fromInputDT } from '../time.js';
 import { parseNum } from '../model.js';
 import { refresh } from '../nav.js';
-import { editItem, emptyState, dayGroups, sectionLabel, addButton, orderLink, choiceContent, labelOf, editable, editHint } from './common.js';
+import { editItem, emptyState, dayGroups, sectionLabel, addButton, orderLink, choiceContent, labelOf, editable, editHint, deleteWithUndo } from './common.js';
 
 export function sportForm(entry, itemId) {
   const editing = !!entry;
@@ -55,10 +55,8 @@ export function sportForm(entry, itemId) {
 
   const del = safe(async () => {
     if (!(await confirmDialog('Supprimer cette séance ?', { ok: 'Supprimer', danger: true }))) return;
-    await commit([{ delEntry: entry.id }]);
     await sheet.close();
-    toast('Séance supprimée.');
-    refresh();
+    await deleteWithUndo(entry, 'Séance supprimée.');
   });
 
   const sheet = openSheet({

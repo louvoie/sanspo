@@ -7,7 +7,7 @@ import { state, itemsOf, entriesOf, getSetting, commit, putEntry, newId, itemNam
 import { fmtTimer, fmtDuration, fmtTime, fmtDate, dayKey, todayKey, fromInputDT } from '../time.js';
 import { parseNum, isNum, cardioMeasureText } from '../model.js';
 import { refresh } from '../nav.js';
-import { editItem, emptyState, dayGroups, sectionLabel, addButton, orderLink, choiceContent, labelOf, editable, editHint } from './common.js';
+import { editItem, emptyState, dayGroups, sectionLabel, addButton, orderLink, choiceContent, labelOf, editable, editHint, deleteWithUndo } from './common.js';
 
 let selected = null;
 let measureDraft = {};
@@ -322,10 +322,8 @@ export function cardioForm(entry) {
 
   const del = safe(async () => {
     if (!(await confirmDialog('Supprimer cette séance de cardio ?', { ok: 'Supprimer', danger: true }))) return;
-    await commit([{ delEntry: entry.id }]);
     await sheet.close();
-    toast('Séance supprimée.');
-    refresh();
+    await deleteWithUndo(entry, 'Séance supprimée.');
   });
 
   const sheet = openSheet({

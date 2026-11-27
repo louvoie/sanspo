@@ -4,6 +4,7 @@ export const KINDS = {
   cardio: { label: 'Activités cardio', add: 'Nouvelle activité cardio', placeholder: 'Course, vélo, rameur…' },
   cardioMeasure: { label: 'Mesures cardio', add: 'Nouvelle mesure cardio', placeholder: 'FC moyenne, FC max, distance…' },
   exercise: { label: 'Exercices de musculation', add: 'Nouvel exercice', placeholder: 'Presse à cuisses, curl haltères…' },
+  session: { label: 'Séances types (musculation)', add: 'Nouvelle séance type', placeholder: 'Jambes, haut du corps…' },
   sport: { label: 'Autres sports', add: 'Nouveau sport', placeholder: 'Yoga, natation, randonnée…' },
   symptom: { label: 'Symptômes', add: 'Nouveau symptôme', placeholder: 'Migraine, douleur au genou…' },
   treatment: { label: 'Traitements', add: 'Nouveau traitement', placeholder: 'Nom du traitement' },
@@ -74,7 +75,9 @@ export const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 
 // ---------- Musculation ----------
 
-export const fmtWeight = (w) => (w == null || !Number.isFinite(w) ? '—' : `${fmtNum(w)} kg`);
+// Poids : un nombre de kg, ou BODYWEIGHT pour un exercice au poids du corps.
+export const BODYWEIGHT = 'bw';
+export const fmtWeight = (w) => (w === BODYWEIGHT ? 'Poids du corps' : w == null || !Number.isFinite(w) ? '—' : `${fmtNum(w)} kg`);
 export const fmtReps = (r) => (r === 'instinct' ? 'Instinct' : String(r));
 
 /** Poids proposés pour une machine : du minimum au maximum, par pas. */
@@ -135,7 +138,8 @@ export const FEELS = {
   normal: { short: 'Norm.', label: 'normale', plural: 'normales' },
   hard: { short: 'Diff.', label: 'difficile', plural: 'difficiles' },
 };
-export const nextFeel = (f) => ({ '': 'easy', easy: 'normal', normal: 'hard', hard: '' })[f || ''] ?? '';
+// « Normal » vient en premier : c'est le plus fréquent, un seul toucher suffit.
+export const nextFeel = (f) => ({ '': 'normal', normal: 'easy', easy: 'hard', hard: '' })[f || ''] ?? '';
 
 /**
  * Lignes texte par série (repères + ressenti) :
@@ -170,8 +174,9 @@ export function firstGrapheme(s) {
 
 export function strengthLine(name, e) {
   const s = e.sets > 1 ? 'séries' : 'série';
-  if (e.reps === 'instinct') return `${name} : ${fmtWeight(e.weight)}, ${e.sets} ${s}, répétitions à l'instinct`;
-  return `${name} : ${fmtWeight(e.weight)}, ${e.sets} ${s} × ${e.reps} rép.`;
+  const w = e.weight === BODYWEIGHT ? 'poids du corps' : fmtWeight(e.weight);
+  if (e.reps === 'instinct') return `${name} : ${w}, ${e.sets} ${s}, répétitions à l'instinct`;
+  return `${name} : ${w}, ${e.sets} ${s} × ${e.reps} rép.`;
 }
 
 // ---------- Traitements ----------

@@ -120,6 +120,27 @@ export function choiceContent(it, sub) {
   return [it.name, sub ? h('small', sub) : null];
 }
 
+/**
+ * Supprime une ou plusieurs saisies, avec un bouton « Annuler » pendant quelques secondes.
+ * L'annulation remet les saisies telles quelles (mêmes identifiants, mêmes dates).
+ */
+export async function deleteWithUndo(entries, message) {
+  const list = [entries].flat().filter(Boolean).map((e) => ({ ...e }));
+  if (!list.length) return;
+  await commit(list.map((e) => ({ delEntry: e.id })));
+  refresh();
+  toast(message, {
+    action: 'Annuler',
+    duration: 8000,
+    onAction: safe(async () => {
+      await commit(list.map((e) => ({ entry: { ...e } })));
+      buzz(20);
+      toast('Suppression annulée.');
+      refresh();
+    }),
+  });
+}
+
 /** Appui long sur un bouton : ouvre la fiche de l'élément (nom, icône…). Les saisies restent liées. */
 export function editable(el, it) {
   return longPress(el, async () => {
@@ -164,6 +185,10 @@ export function itemSubtitle(it) {
       return it.unit ? `Unité : ${it.unit}` : '';
     case 'treatment':
       return it.dosage || '';
+    case 'session': {
+      const n = (it.exerciseIds || []).filter((id) => currentItem(id) && !currentItem(id).archived).length;
+      return `${n} exercice${n > 1 ? 's' : ''}`;
+    }
     case 'measureType': {
       if (it.mtype === 'bp') return 'Tension artérielle (mmHg), pouls facultatif';
       return [it.unit, refText(it)].filter(Boolean).join(' · ');
@@ -251,6 +276,97 @@ export function editItem(kind, existing = null, preset = {}) {
         if ((b - a) / s > 300) throw new Error('Trop de valeurs possibles : augmentez le pas.');
         Object.assign(it, { min: a, max: b, step: s });
       });
+    }
+
+    if (kind === 'session') {
+      it.exerciseIds = [...(it.exerciseIds || [])];
+      const box = h('div', { class: 'stack' });
+      const move = (a, b) => {
+        const ids = it.exerciseIds;
+        [ids[a], ids[b]] = [ids[b], ids[a]];
+        drawEx();
+      };
+      const drawEx = () => {
+        const all = itemsOf('exercise');
+        // Index réels dans exerciseIds des exercices visibles (les archivés restent cachés).
+        const shown = it.exerciseIds.map((id, idx) => ({ ex: currentItem(id), idx })).filter((x) => x.ex && !x.ex.archived);
+        const others = all.filter((e) => !it.exerciseIds.includes(e.id));
+        const addGroup = (tab, title) => {
+          const list = others.filter((e) => (e.tab || 'machine') === tab);
+          return list.length
+            ? [
+                h('div', { class: 'section-label' }, h('span', `Ajouter — ${title}`)),
+                h(
+                  'div',
+                  { class: 'chips' },
+                  list.map((e) =>
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        class: 'chip',
+                        onclick: () => {
+                          it.exerciseIds.push(e.id);
+                          buzz(10);
+                          drawEx();
+                        },
+                      },
+                      `＋ ${labelOf(e)}`,
+                    ),
+                  ),
+                ),
+              ]
+            : null;
+        };
+        box.replaceChildren(
+          ...[
+            shown.length
+              ? h(
+                  'div',
+                  { class: 'card list' },
+                  shown.map(({ ex, idx }, i) =>
+                    h(
+                      'div',
+                      { class: 'row-pair ordered' },
+                      h('span', { class: 'order-num' }, String(i + 1)),
+                      h(
+                        'span',
+                        { class: 'row static' },
+                        h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, labelOf(ex)), h('span', { class: 'row-sub' }, ex.tab === 'free' ? 'Poids libres' : 'Machine')),
+                      ),
+                      h(
+                        'span',
+                        { class: 'move-btns' },
+                        h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Monter ${ex.name}`, disabled: i === 0, onclick: () => move(idx, shown[i - 1].idx) }, icon('up')),
+                        h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Descendre ${ex.name}`, disabled: i === shown.length - 1, onclick: () => move(idx, shown[i + 1].idx) }, icon('down')),
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            class: 'icon-btn remove',
+                            'aria-label': `Retirer ${ex.name} de la séance`,
+                            onclick: () => {
+                              it.exerciseIds.splice(idx, 1);
+                              drawEx();
+                            },
+                          },
+                          icon('close'),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : h('p', { class: 'muted' }, 'Aucun exercice dans cette séance pour l’instant.'),
+            addGroup('machine', 'Machines'),
+            addGroup('free', 'Poids libres'),
+            all.length ? null : h('p', { class: 'hint' }, 'Créez d’abord des exercices dans les onglets Machines ou Poids libres.'),
+          ]
+            .flat(Infinity)
+            .filter(Boolean),
+        );
+      };
+      drawEx();
+      content.push(field('Exercices de la séance, dans l’ordre', box));
     }
 
     if (kind === 'treatment') {

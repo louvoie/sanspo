@@ -66,6 +66,13 @@ export function daysBetween(a, b) {
   return Math.round((Date.UTC(kb.y, kb.m - 1, kb.d) - Date.UTC(ka.y, ka.m - 1, ka.d)) / 86400000);
 }
 
+/** Lundi de la semaine d'un jour (clé). */
+export function weekStart(key) {
+  const k = parseKey(key);
+  const dow = new Date(Date.UTC(k.y, k.m - 1, k.d)).getUTCDay(); // 0 = dimanche
+  return addDays(key, -((dow + 6) % 7));
+}
+
 /** "AAAA-MM-JJ" → "JJ/MM/AAAA" */
 export function fmtKey(key) {
   const k = parseKey(key);

@@ -3,10 +3,11 @@
 
 import { h, icon, buzz, toast, safe, openSheet, confirmDialog, field, numInput, textArea, dateTimeInput, dateInput, segmented } from '../ui.js';
 import { itemsOf, entriesOf, commit, putEntry, newId, item } from '../store.js';
-import { dayKey, todayKey, addDays, fmtKey, fmtDate, fmtTime, fmtDateTime, fromInputDT, keyToTs, isKey } from '../time.js';
+import { dayKey, todayKey, addDays, fmtKey, fmtDate, fmtTime, fmtDateTime, fromInputDT, keyToTs, isKey, weekStart } from '../time.js';
+import { lineChart, barChart } from '../charts.js';
 import { parseNum, isNum, treatmentActiveOn, treatmentLabel, measureValueText, refText, isOut } from '../model.js';
 import { refresh, go } from '../nav.js';
-import { editItem, emptyState, dayGroups, sectionLabel, addButton, row, orderLink, choiceContent, labelOf, editable, editHint } from './common.js';
+import { editItem, emptyState, dayGroups, sectionLabel, addButton, row, orderLink, choiceContent, labelOf, editable, editHint, deleteWithUndo } from './common.js';
 
 const SUB_KEY = 'santeTab';
 
@@ -67,10 +68,8 @@ export function symptomForm(entry) {
   });
   const del = safe(async () => {
     if (!(await confirmDialog('Supprimer cette occurrence ?', { ok: 'Supprimer', danger: true }))) return;
-    await commit([{ delEntry: entry.id }]);
     await sheet.close();
-    toast('Occurrence supprimée.');
-    refresh();
+    await deleteWithUndo(entry, 'Occurrence supprimée.');
   });
   const sheet = openSheet({
     title: labelOf(item(entry.itemId)),
@@ -189,6 +188,24 @@ function symptomsBody() {
   };
 }
 
+/** Occurrences par semaine (lundi → dimanche) sur les 12 dernières semaines. */
+function symptomWeeks(id) {
+  const all = entriesOf('symptom', (e) => e.itemId === id);
+  if (!all.length) return null;
+  const first = weekStart(todayKey());
+  const weeks = Array.from({ length: 12 }, (_, i) => addDays(first, -7 * (11 - i)));
+  const counts = new Map(weeks.map((w) => [w, 0]));
+  for (const e of all) {
+    const w = weekStart(dayKey(e.at));
+    if (counts.has(w)) counts.set(w, counts.get(w) + 1);
+  }
+  return barChart({
+    title: 'Par semaine (12 dernières semaines)',
+    unitLabel: 'fois',
+    bars: weeks.map((w) => ({ label: fmtKey(w).slice(0, 5), detail: `Semaine du ${fmtKey(w)}`, value: counts.get(w) })),
+  });
+}
+
 export function symptomDetail(id, query) {
   const s = item(id);
   if (!s) return { title: 'Symptôme introuvable', back: '#/sante/symptomes', body: emptyState('Ce symptôme n’existe plus.') };
@@ -217,6 +234,7 @@ export function symptomDetail(id, query) {
         ` occurrence${list.length > 1 ? 's' : ''} ${from ? `du ${fmtKey(from)} au ${fmtKey(to)}` : 'au total'}`,
       ),
       from ? h('a', { class: 'link-small', href: `#/sante/symptome/${id}` }, 'Voir tout l’historique') : null,
+      symptomWeeks(id),
       list.length ? dayGroups(list, occRow) : emptyState('Aucune occurrence sur cette période.'),
     ],
   };
@@ -309,10 +327,8 @@ export function treatmentForm(entry, itemId) {
 
   const del = safe(async () => {
     if (!(await confirmDialog('Supprimer cette saisie de traitement ?', { ok: 'Supprimer', danger: true }))) return;
-    await commit([{ delEntry: entry.id }]);
     await sheet.close();
-    toast('Saisie supprimée.');
-    refresh();
+    await deleteWithUndo(entry, 'Saisie supprimée.');
   });
 
   const sheet = openSheet({
@@ -491,10 +507,8 @@ export function measureForm(entry, typeId) {
 
   const del = safe(async () => {
     if (!(await confirmDialog('Supprimer cette mesure ?', { ok: 'Supprimer', danger: true }))) return;
-    await commit([{ delEntry: entry.id }]);
     await sheet.close();
-    toast('Mesure supprimée.');
-    refresh();
+    await deleteWithUndo(entry, 'Mesure supprimée.');
   });
 
   const last = editing ? [] : entriesOf('measure', (e) => e.itemId === t.id).slice(0, 3);
@@ -653,6 +667,21 @@ export function measureDetail(id) {
       h('p', { class: 'muted' }, [t.mtype === 'bp' ? 'Tension artérielle (mmHg)' : t.unit, ref].filter(Boolean).join(' · ') || ' '),
       t.archived ? null : h('button', { type: 'button', class: 'btn btn-primary', onclick: () => measureForm(null, id) }, icon('add'), 'Nouvelle valeur'),
       outCount ? h('p', { class: 'warn' }, `${outCount} valeur${outCount > 1 ? 's' : ''} hors des valeurs de référence.`) : null,
+      t.mtype === 'bp'
+        ? lineChart({
+            title: 'Évolution de la tension',
+            unit: 'mmHg',
+            series: [
+              { name: 'Systolique', points: list.filter((e) => isNum(e.sys)).map((e) => ({ x: e.at, y: e.sys })) },
+              { name: 'Diastolique', dashed: true, points: list.filter((e) => isNum(e.dia)).map((e) => ({ x: e.at, y: e.dia })) },
+            ],
+          })
+        : lineChart({
+            title: `Évolution — ${t.name}`,
+            unit: t.unit || '',
+            band: { min: t.refMin, max: t.refMax },
+            series: [{ name: t.name, points: list.filter((e) => isNum(e.value)).map((e) => ({ x: e.at, y: e.value, out: isOut(e, t) })) }],
+          }),
       list.length
         ? h(
             'div',

@@ -4,6 +4,7 @@ import { load, state, getSetting, setSetting, itemName } from './store.js';
 import { setRenderer } from './nav.js';
 import { h, icon, toast } from './ui.js';
 import { fmtTimer } from './time.js';
+import { applyTheme, currentTheme, themeSheet } from './theme.js';
 import { cardioMain, cardioHistory } from './views/cardio.js';
 import { muscuMain, muscuHistory, exerciseHistory } from './views/muscu.js';
 import { sportsMain, sportsHistory } from './views/sports.js';
@@ -14,7 +15,7 @@ const ROUTES = [
   [/^cardio$/, cardioMain, 'cardio'],
   [/^cardio\/historique$/, cardioHistory, 'cardio'],
   [/^muscu$/, () => muscuMain(null), 'muscu'],
-  [/^muscu\/(machines|libres)$/, muscuMain, 'muscu'],
+  [/^muscu\/(machines|libres|seance)$/, muscuMain, 'muscu'],
   [/^muscu\/historique$/, muscuHistory, 'muscu'],
   [/^muscu\/exercice\/([\w-]+)$/, exerciseHistory, 'muscu'],
   [/^sports$/, sportsMain, 'sports'],
@@ -105,6 +106,7 @@ function render({ keepScroll = false } = {}) {
   els.title.textContent = v.title || 'SanSpo';
   document.title = `${v.title || 'SanSpo'} — SanSpo`;
   els.back.hidden = !v.back;
+  els.themeBtn.hidden = !!v.back;
   if (v.back) els.back.setAttribute('href', v.back);
   els.actions.replaceChildren(
     ...(v.actions || []).map((a) =>
@@ -238,8 +240,11 @@ async function init() {
   els.dock = $('#dock');
   els.banners = $('#banners');
   els.tabs = [...document.querySelectorAll('#tabbar a')];
+  els.themeBtn = $('#theme-btn');
 
   els.back.replaceChildren(icon('back'));
+  els.themeBtn.replaceChildren(icon('palette'));
+  els.themeBtn.addEventListener('click', () => themeSheet());
   els.back.addEventListener('click', (ev) => {
     ev.preventDefault();
     const target = els.back.getAttribute('href');
@@ -264,6 +269,8 @@ async function init() {
   }
 
   if (!getSetting('firstLaunch')) await setSetting('firstLaunch', Date.now());
+  // Thème : celui des données (sauvegarde restaurée comprise), sinon celui déjà appliqué au démarrage.
+  applyTheme(getSetting('theme') || currentTheme());
   // Au premier lancement (et tant que ce n'est pas accordé) : demande de stockage persistant.
   requestPersistence();
 

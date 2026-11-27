@@ -47,6 +47,121 @@
   }
 }
 
+/* ---------- Thèmes choisis par l'utilisatrice (palette en haut à gauche) ---------- */
+
+:root[data-theme='nuit'],
+:root[data-theme='foret'],
+:root[data-theme='prune'],
+:root[data-theme='anthracite'] {
+  --danger: #f87171;
+  --danger-soft: #3d1515;
+  --plus: #4ade80;
+  --plus-soft: #123420;
+  --minus: #fb923c;
+  --minus-soft: #3b2210;
+  --warn: #fbbf24;
+  --warn-soft: #3a2e0c;
+  --shadow: none;
+  color-scheme: dark;
+}
+:root[data-theme='menthe'],
+:root[data-theme='lavande'],
+:root[data-theme='peche'],
+:root[data-theme='ciel'] {
+  --danger: #b42318;
+  --danger-soft: #fde4e1;
+  --plus: #15803d;
+  --plus-soft: #dcfce7;
+  --minus: #c2410c;
+  --minus-soft: #ffedd5;
+  --warn: #9a6700;
+  --warn-soft: #fff4d6;
+  --primary-ink: #ffffff;
+  --surface: #ffffff;
+  --shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 2px 10px rgb(0 0 0 / 4%);
+  color-scheme: light;
+}
+:root[data-theme='nuit'] {
+  --bg: #0f1626;
+  --surface: #18223a;
+  --surface2: #222e4a;
+  --text: #e6ecf7;
+  --muted: #9aa8c4;
+  --primary: #7aa2ff;
+  --primary-ink: #0b1430;
+  --primary-soft: #1f3466;
+  --border: #2c3a5c;
+}
+:root[data-theme='foret'] {
+  --bg: #0f1a14;
+  --surface: #17261d;
+  --surface2: #213428;
+  --text: #e3efe6;
+  --muted: #94ad9c;
+  --primary: #5fd39a;
+  --primary-ink: #062014;
+  --primary-soft: #1b4430;
+  --border: #2a4234;
+}
+:root[data-theme='prune'] {
+  --bg: #1a1020;
+  --surface: #26182e;
+  --surface2: #33223d;
+  --text: #f1e6f5;
+  --muted: #b59cc0;
+  --primary: #e08bd6;
+  --primary-ink: #2a0a26;
+  --primary-soft: #4a2148;
+  --border: #43304e;
+}
+:root[data-theme='anthracite'] {
+  --bg: #141414;
+  --surface: #1f1f1f;
+  --surface2: #2a2a2a;
+  --text: #ededed;
+  --muted: #a3a3a3;
+  --primary: #f5b14c;
+  --primary-ink: #2b1a00;
+  --primary-soft: #4a3714;
+  --border: #353535;
+}
+:root[data-theme='menthe'] {
+  --bg: #eaf7f0;
+  --surface2: #d8efe3;
+  --text: #13302a;
+  --muted: #4f6e64;
+  --primary: #2f9e74;
+  --primary-soft: #c9eedb;
+  --border: #c3e0d2;
+}
+:root[data-theme='lavande'] {
+  --bg: #f1eefb;
+  --surface2: #e3ddf6;
+  --text: #241c3d;
+  --muted: #625a80;
+  --primary: #7b61d1;
+  --primary-soft: #e0d8fa;
+  --border: #d6cfee;
+}
+:root[data-theme='peche'] {
+  --bg: #fdf0e8;
+  --surface2: #f8e0d2;
+  --text: #3a2218;
+  --muted: #7f5f52;
+  --primary: #d9693d;
+  --primary-soft: #fbdccb;
+  --border: #efd3c4;
+}
+:root[data-theme='ciel'] {
+  --bg: #eaf4fc;
+  --surface2: #d6e8f7;
+  --text: #13283a;
+  --muted: #52697e;
+  --primary: #3b82c4;
+  --primary-soft: #d2e6f8;
+  --border: #c6dcee;
+}
+
 *,
 *::before,
 *::after {
@@ -736,6 +851,17 @@ a.row:active {
 .chip:active {
   background: var(--primary-soft);
 }
+.chip.selected {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+.session-chips {
+  margin: 0 0 4px;
+}
+.move-btns .icon-btn.remove {
+  color: var(--danger);
+}
 .chips.big .chip {
   min-height: 52px;
   font-size: 18px;
@@ -1050,6 +1176,23 @@ a.row:active {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.quick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-left: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  flex: none;
+}
+.quick-btn:active {
+  background: var(--primary);
+  color: var(--primary-ink);
+}
 .info-btn {
   display: inline-flex;
   align-items: center;
@@ -1118,6 +1261,11 @@ a.row:active {
   font-size: 22px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+.value-val.long {
+  font-size: 16px;
+  line-height: 1.15;
+  text-align: center;
 }
 .marks-head {
   display: flex;
@@ -1478,6 +1626,156 @@ html.sheet-open #toasts {
     transform: translateY(10px);
     opacity: 0;
   }
+}
+
+/* ---------- Graphiques ---------- */
+
+.chart {
+  margin-top: 14px;
+}
+.chart-title {
+  font-weight: 750;
+  font-size: 15px;
+}
+.chart-readout {
+  min-height: 22px;
+  margin: 2px 0 4px;
+  font-size: 14.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: pan-y;
+  overflow: visible;
+}
+.chart-svg text {
+  font-family: inherit;
+}
+.chart-axis {
+  font-size: 11px;
+  fill: var(--muted);
+}
+.chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.chart-baseline {
+  stroke: var(--muted);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.chart-band {
+  fill: var(--surface2);
+}
+.chart-band-label {
+  font-size: 10px;
+  fill: var(--muted);
+}
+.chart-line {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.chart-line.dashed {
+  stroke-dasharray: 6 4;
+}
+.chart-dot {
+  fill: var(--primary);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.chart-dot.out {
+  fill: var(--danger);
+}
+.chart-focus {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+}
+.chart-guide {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.chart-series-label {
+  font-size: 11.5px;
+  font-weight: 650;
+  fill: var(--text);
+}
+.chart-bar {
+  fill: var(--primary);
+}
+.chart-bar.focus {
+  fill: var(--text);
+}
+.chart-hit {
+  fill: transparent;
+}
+.chart-legend {
+  display: flex;
+  gap: 16px;
+  margin-top: 4px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.chart-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chart-swatch {
+  width: 20px;
+  height: 0;
+  border-top: 2px solid var(--primary);
+}
+.chart-key.dashed .chart-swatch {
+  border-top-style: dashed;
+}
+
+/* ---------- Palette ---------- */
+
+.swatches {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.swatch {
+  padding: 0;
+  border: 3px solid transparent;
+  border-radius: 18px;
+  background: none;
+}
+.swatch.selected {
+  border-color: var(--primary);
+}
+.swatch-sample {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 92px;
+  border-radius: 15px;
+  border: 1px solid rgb(127 127 127 / 25%);
+}
+.swatches.one .swatch-sample {
+  min-height: 64px;
+  flex-direction: row;
+}
+.swatch-btn {
+  width: 64px;
+  height: 22px;
+  border-radius: 8px;
+}
+.swatch-name {
+  font-weight: 700;
+  font-size: 15px;
 }
 
 .offscreen {

@@ -19,21 +19,38 @@ import {
   setLines,
   nextFeel,
   FEELS,
+  BODYWEIGHT,
 } from '../model.js';
 import { refresh } from '../nav.js';
-import { editItem, emptyState, dayGroups, addButton, orderLink, labelOf, editable, editHint } from './common.js';
+import { lineChart } from '../charts.js';
+import { editItem, emptyState, dayGroups, addButton, orderLink, labelOf, editable, editHint, deleteWithUndo } from './common.js';
 
 const TAB_KEY = 'muscuTab';
 let expandedId = null;
 let draft = null;
 let scrollToOpen = false;
 
-function storedTab() {
+const TABS = ['machines', 'libres', 'seance'];
+const SESSION_KEY = 'muscuSession';
+
+const lsGet = (k) => {
   try {
-    return localStorage.getItem(TAB_KEY) === 'libres' ? 'libres' : 'machines';
+    return localStorage.getItem(k);
   } catch {
-    return 'machines';
+    return null;
   }
+};
+const lsSet = (k, v) => {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    /* préférence d'affichage seulement */
+  }
+};
+
+function storedTab() {
+  const t = lsGet(TAB_KEY);
+  return TABS.includes(t) ? t : 'machines';
 }
 
 const exEntries = (exId) => entriesOf('strength', (e) => e.itemId === exId);
@@ -112,11 +129,8 @@ function strengthEditor(ex, d, { onSave, onDelete }) {
   const opts = weightOptions(ex, getSetting('freeWeights'));
 
   const chooseWeight = async () => {
-    if (!opts.length) {
-      toast(ex.tab === 'machine' ? 'Indiquez les poids de la machine (modifier l’exercice).' : 'Ajoutez des poids dans Plus › Poids libres disponibles.', { error: true });
-      return;
-    }
-    const v = await pick({ title: `Poids — ${ex.name}`, options: opts.map((w) => ({ value: w, label: fmtNum(w) })), current: d.weight, cols: 4 });
+    const options = [...opts.map((w) => ({ value: w, label: fmtNum(w) })), { value: BODYWEIGHT, label: 'Poids du corps', wide: true }];
+    const v = await pick({ title: `Poids — ${ex.name}`, options, current: d.weight, cols: 4 });
     if (v !== undefined) {
       d.weight = v;
       draw();
@@ -273,7 +287,7 @@ function strengthEditor(ex, d, { onSave, onDelete }) {
           ),
         ),
       ),
-      h('div', { class: 'marks-head' }, h('span', 'Ressenti par série'), h('span', { class: 'hint' }, 'Facile → Normal → Difficile · non touché = non évalué')),
+      h('div', { class: 'marks-head' }, h('span', 'Ressenti par série'), h('span', { class: 'hint' }, 'Normal → Facile → Difficile · non touché = non évalué')),
       h(
         'div',
         { class: 'pastilles' },
@@ -311,7 +325,12 @@ function strengthEditor(ex, d, { onSave, onDelete }) {
 }
 
 function valueBtn(label, value, onClick) {
-  return h('button', { type: 'button', class: 'value-btn', onclick: onClick }, h('span', { class: 'value-label' }, label), h('span', { class: 'value-val' }, value));
+  return h(
+    'button',
+    { type: 'button', class: 'value-btn', onclick: onClick },
+    h('span', { class: 'value-label' }, label),
+    h('span', { class: 'value-val' + (value.length > 8 ? ' long' : '') }, value),
+  );
 }
 
 // ---------- Note « Information » ----------
@@ -371,7 +390,7 @@ function infoSheet(ex) {
 
 // ---------- Écran principal ----------
 
-function exerciseCard(ex) {
+function exerciseCard(ex, showTab = false) {
   const isOpen = expandedId === ex.id;
   const list = exEntries(ex.id);
   const today = todayKey();
@@ -401,11 +420,28 @@ function exerciseCard(ex) {
 
   const onDelete = safe(async () => {
     if (!(await confirmDialog(`Supprimer la saisie de « ${ex.name} » ?`, { ok: 'Supprimer', danger: true }))) return;
-    await commit([{ delEntry: draft.entryId }]);
-    toast('Saisie supprimée.');
+    const removed = state.entries.get(draft.entryId);
     expandedId = null;
     draft = null;
-    refresh();
+    await deleteWithUndo(removed, 'Saisie supprimée.');
+  });
+
+  // Validation en un toucher, sans déplier : réglages habituels, séries neutres et non évaluées.
+  const quickValidate = safe(async (ev) => {
+    ev.currentTarget.disabled = true;
+    const d = makeDraft(ex);
+    if (await saveStrength(ex, d)) {
+      const saved = exEntries(ex.id)[0];
+      toast(`${ex.name} : ${strengthSummary(d)} enregistré.`, {
+        action: 'Annuler',
+        onAction: safe(async () => {
+          await commit([{ delEntry: saved.id }]);
+          toast('Saisie annulée.');
+          refresh();
+        }),
+      });
+      refresh();
+    }
   });
 
   return h(
@@ -425,10 +461,21 @@ function exerciseCard(ex) {
             h('span', ex.name),
             doneToday ? icon('check', 'ex-check') : null,
           ),
-          h('span', { class: 'ex-defaults' }, doneToday ? `Fait aujourd’hui · ${summary}` : summary),
+          h(
+            'span',
+            { class: 'ex-defaults' },
+            (showTab ? (ex.tab === 'free' ? 'Poids libres · ' : 'Machine · ') : '') + (doneToday ? `Fait aujourd’hui · ${summary}` : summary),
+          ),
         ),
         ex,
       ),
+      !isOpen && !doneToday
+        ? h(
+            'button',
+            { type: 'button', class: 'quick-btn', 'aria-label': `Valider ${ex.name} avec les réglages habituels`, title: 'Valider tel quel', onclick: quickValidate },
+            icon('check'),
+          )
+        : null,
       h(
         'button',
         { type: 'button', class: 'info-btn' + (ex.info ? ' has-info' : ''), 'aria-label': `Information sur ${ex.name}`, onclick: () => infoSheet(ex) },
@@ -452,15 +499,72 @@ function exerciseCard(ex) {
   );
 }
 
-export function muscuMain(tabParam) {
-  const tab = tabParam === 'libres' || tabParam === 'machines' ? tabParam : storedTab();
-  try {
-    localStorage.setItem(TAB_KEY, tab);
-  } catch {
-    /* préférence d'affichage seulement */
+/** Onglet Séance : séances types composées d'exercices machines et poids libres. */
+function sessionBlock() {
+  const sessions = itemsOf('session');
+  let selId = lsGet(SESSION_KEY);
+  if (!sessions.some((s) => s.id === selId)) selId = sessions[0]?.id ?? null;
+  const sel = sessions.find((s) => s.id === selId);
+
+  const newSession = async () => {
+    const it = await editItem('session');
+    if (it) {
+      lsSet(SESSION_KEY, it.id);
+      refresh();
+    }
+  };
+  const editSession = async () => {
+    if (await editItem('session', item(sel.id))) refresh();
+  };
+
+  if (!sessions.length) {
+    return {
+      list: [],
+      body: emptyState('Composez vos séances types (ex. : Jambes, Haut du corps) avec vos exercices sur machine et en poids libres.', 'Créer une séance', newSession),
+    };
   }
+
+  const list = (sel?.exerciseIds || []).map((id) => item(id)).filter((e) => e && e.kind === 'exercise' && !e.archived);
+  return {
+    list,
+    body: [
+      h(
+        'div',
+        { class: 'chips session-chips' },
+        sessions.map((s) =>
+          editable(
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'chip' + (s.id === selId ? ' selected' : ''),
+                onclick: () => {
+                  lsSet(SESSION_KEY, s.id);
+                  buzz(10);
+                  refresh();
+                },
+              },
+              labelOf(s),
+            ),
+            s,
+          ),
+        ),
+        h('button', { type: 'button', class: 'chip', onclick: newSession, 'aria-label': 'Nouvelle séance' }, '＋'),
+      ),
+      list.length
+        ? h('div', { class: 'stack mt' }, list.map((ex) => exerciseCard(ex, true)))
+        : emptyState('Cette séance ne contient encore aucun exercice.', 'Ajouter des exercices', editSession),
+      list.length ? h('button', { type: 'button', class: 'btn btn-ghost', onclick: editSession }, icon('edit'), 'Modifier la séance (exercices, ordre, nom)') : null,
+    ],
+  };
+}
+
+export function muscuMain(tabParam) {
+  const tab = TABS.includes(tabParam) ? tabParam : storedTab();
+  lsSet(TAB_KEY, tab);
   const kind = tab === 'machines' ? 'machine' : 'free';
-  const list = itemsOf('exercise').filter((e) => (e.tab || 'machine') === kind);
+  const session = tab === 'seance' ? sessionBlock() : null;
+  const list = session ? session.list : itemsOf('exercise').filter((e) => (e.tab || 'machine') === kind);
   if (expandedId && !list.some((e) => e.id === expandedId)) {
     expandedId = null;
     draft = null;
@@ -475,30 +579,33 @@ export function muscuMain(tabParam) {
     }
   };
 
+  const tabLink = (id, label) => h('a', { class: 'tab' + (tab === id ? ' active' : ''), href: `#/muscu/${id}` }, label);
+
+  const exerciseBody = [
+    list.length
+      ? h('div', { class: 'stack' }, list.map((ex) => exerciseCard(ex)))
+      : emptyState(
+          kind === 'machine' ? 'Aucun exercice sur machine. Créez le premier, avec les poids disponibles de la machine.' : 'Aucun exercice en poids libres pour l’instant.',
+          'Créer un exercice',
+          newExercise,
+        ),
+    list.length ? addButton('Nouvel exercice', newExercise) : null,
+    list.length ? editHint() : null,
+    list.length > 1 ? h('div', { class: 'center mt' }, orderLink('exercise', `muscu/${tab}`)) : null,
+  ];
+
   return {
     title: 'Musculation',
     actions: [
       { icon: 'history', label: 'Historique des séances', href: '#/muscu/historique' },
-      { icon: 'list', label: 'Gérer les exercices', href: `#/listes/exercise?retour=${encodeURIComponent('muscu/' + tab)}` },
+      tab === 'seance'
+        ? { icon: 'list', label: 'Gérer les séances types', href: `#/listes/session?retour=${encodeURIComponent('muscu/seance')}` }
+        : { icon: 'list', label: 'Gérer les exercices', href: `#/listes/exercise?retour=${encodeURIComponent('muscu/' + tab)}` },
     ],
     body: [
-      h(
-        'div',
-        { class: 'tabs' },
-        h('a', { class: 'tab' + (tab === 'machines' ? ' active' : ''), href: '#/muscu/machines' }, 'Machines'),
-        h('a', { class: 'tab' + (tab === 'libres' ? ' active' : ''), href: '#/muscu/libres' }, 'Poids libres'),
-      ),
+      h('div', { class: 'tabs' }, tabLink('machines', 'Machines'), tabLink('libres', 'Poids libres'), tabLink('seance', 'Séance')),
       doneCount ? h('p', { class: 'muted small' }, `Séance du jour : ${doneCount} exercice${doneCount > 1 ? 's' : ''} enregistré${doneCount > 1 ? 's' : ''}.`) : null,
-      list.length
-        ? h('div', { class: 'stack' }, list.map(exerciseCard))
-        : emptyState(
-            kind === 'machine' ? 'Aucun exercice sur machine. Créez le premier, avec les poids disponibles de la machine.' : 'Aucun exercice en poids libres pour l’instant.',
-            'Créer un exercice',
-            newExercise,
-          ),
-      list.length ? addButton('Nouvel exercice', newExercise) : null,
-      list.length ? editHint() : null,
-      list.length > 1 ? h('div', { class: 'center mt' }, orderLink('exercise', `muscu/${tab}`)) : null,
+      session ? session.body : exerciseBody,
     ],
     mounted: () => {
       if (scrollToOpen && expandedId) {
@@ -534,10 +641,8 @@ function editStrengthSheet(e) {
       }),
       onDelete: safe(async () => {
         if (!(await confirmDialog('Supprimer cette saisie ?', { ok: 'Supprimer', danger: true }))) return;
-        await commit([{ delEntry: e.id }]);
         await sheet.close();
-        toast('Saisie supprimée.');
-        refresh();
+        await deleteWithUndo(e, 'Saisie supprimée.');
       }),
     }),
   });
@@ -584,6 +689,11 @@ export function exerciseHistory(id) {
         h('span', { class: 'info-btn inline' + (ex.info ? ' has-info' : '') }, 'i'),
         ex.info ? 'Voir la note Information' : 'Ajouter une note Information',
       ),
+      lineChart({
+        title: 'Évolution du poids',
+        unit: 'kg',
+        series: [{ name: 'Poids', points: list.filter((e) => typeof e.weight === 'number').map((e) => ({ x: e.at, y: e.weight })) }],
+      }),
       list.length ? h('div', { class: 'card list mt' }, list.map((e) => strengthRow(e, false))) : emptyState('Aucune saisie pour cet exercice.'),
     ],
   };

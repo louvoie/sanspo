@@ -90,12 +90,24 @@ test('repères : sens selon le mode de répétitions', () => {
 
 // ---------- Ressenti par série ----------
 
-test('ressenti : cycle et non évalué par défaut', () => {
-  assert.equal(M.nextFeel(''), 'easy');
-  assert.equal(M.nextFeel('easy'), 'normal');
-  assert.equal(M.nextFeel('normal'), 'hard');
+test('ressenti : Normal en premier, puis Facile, Difficile, non évalué', () => {
+  assert.equal(M.nextFeel(''), 'normal');
+  assert.equal(M.nextFeel('normal'), 'easy');
+  assert.equal(M.nextFeel('easy'), 'hard');
   assert.equal(M.nextFeel('hard'), '');
-  assert.equal(M.nextFeel(undefined), 'easy');
+  assert.equal(M.nextFeel(undefined), 'normal');
+});
+
+test('poids du corps', () => {
+  assert.equal(M.fmtWeight(M.BODYWEIGHT), 'Poids du corps');
+  assert.equal(M.strengthLine('Pompes', { weight: M.BODYWEIGHT, sets: 3, reps: 12 }), 'Pompes : poids du corps, 3 séries × 12 rép.');
+  assert.equal(M.strengthSummary({ weight: M.BODYWEIGHT, sets: 3, reps: 'instinct' }), 'Poids du corps · 3 × Instinct');
+});
+
+test('semaine commençant le lundi', () => {
+  assert.equal(T.weekStart('2026-11-27'), '2026-11-23'); // vendredi → lundi
+  assert.equal(T.weekStart('2026-11-23'), '2026-11-23');
+  assert.equal(T.weekStart('2026-11-29'), '2026-11-23'); // dimanche
 });
 
 test('ressenti : lignes par série combinées aux repères', () => {
@@ -233,6 +245,18 @@ test('export : autres sections, ordre des dates, notes Information exclues', () 
   assert.ok(md.includes('### Mesures\n- Tension : 125/82 mmHg, pouls 70 bpm'));
   assert.ok(!md.includes('NE PAS EXPORTER'));
   assert.ok(!md.includes('30 kg'), 'saisie hors période exclue');
+});
+
+test('export : résumé de la période', () => {
+  const { items, entries } = sampleData();
+  const extra = [...entries, { id: 'e10', kind: 'strength', itemId: 'presse', at: at(2026, 11, 22, 18), weight: 35, sets: 3, reps: 12, marks: [], feel: ['easy', 'easy', 'easy'] }];
+  const md = buildExport({ items, entries: extra, from: '2026-11-20', to: '2026-11-26', sections: ALL });
+  assert.ok(md.includes('## Résumé de la période'), md);
+  assert.ok(md.includes('- Musculation : 2 séances, 3 exercices saisis'), md);
+  assert.ok(md.includes('- Évolution des poids : Presse à cuisses 35 → 40 kg'), md);
+  assert.ok(md.includes('1 exercice entièrement facile'), md);
+  assert.ok(md.includes('- Cardio : 1 séance, 32 min au total'), md);
+  assert.ok(md.includes('- Mesures : 2 valeurs, dont 1 hors des valeurs de référence'), md);
 });
 
 test('export : seulement les sections choisies', () => {
