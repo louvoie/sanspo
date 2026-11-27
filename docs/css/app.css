@@ -438,6 +438,37 @@ a.row:active {
   margin-right: 6px;
   color: var(--muted);
 }
+.row-pair.just-moved {
+  background: var(--primary-soft);
+}
+.order-num {
+  width: 30px;
+  margin-left: 10px;
+  flex: none;
+  color: var(--muted);
+  font-weight: 750;
+  font-size: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.row-pair .order-num + .row {
+  padding-left: 6px;
+}
+.move-btns {
+  display: flex;
+  flex: none;
+  margin-right: 2px;
+}
+.move-btns .icon-btn {
+  margin: 0;
+  color: var(--primary);
+}
+.move-btns .icon-btn:disabled {
+  color: var(--border);
+}
+.row-pair.ordered .row .row-chev {
+  display: none;
+}
 .count {
   min-width: 40px;
   padding: 4px 10px;

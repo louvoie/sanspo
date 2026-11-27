@@ -10,6 +10,47 @@ export const KINDS = {
   measureType: { label: 'Types de mesures', add: 'Nouveau type de mesure', placeholder: 'Poids, glycémie, ferritine…' },
 };
 
+// ---------- Ordre des listes ----------
+// Chaque élément peut porter un numéro `order` choisi par l'utilisatrice.
+// Les éléments sans numéro (créés avant cette fonction) viennent après, par ordre alphabétique.
+
+export function byOrder(a, b) {
+  const ao = isNum(a.order);
+  const bo = isNum(b.order);
+  if (ao && bo && a.order !== b.order) return a.order - b.order;
+  if (ao !== bo) return ao ? -1 : 1;
+  return a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
+}
+
+/** Numérote 1, 2, 3… tous les éléments d'un type selon l'ordre actuel. Renvoie ceux qui changent. */
+export function normalizeOrder(allOfKind) {
+  return [...allOfKind]
+    .sort(byOrder)
+    .map((it, i) => (it.order === i + 1 ? null : { ...it, order: i + 1 }))
+    .filter(Boolean);
+}
+
+/**
+ * Déplace un élément dans une liste visible (ex. : exercices d'un onglet, éléments non archivés).
+ * move : -1 (avant), +1 (après) ou 'first'. Les autres éléments du type gardent leur place.
+ * Renvoie les éléments dont le numéro change (à enregistrer).
+ */
+export function reorder(allOfKind, visibleIds, id, move) {
+  const sorted = [...allOfKind].sort(byOrder);
+  const pos = new Map(sorted.map((it, i) => [it.id, i + 1]));
+  const vis = sorted.map((it) => it.id).filter((x) => visibleIds.includes(x));
+  const i = vis.indexOf(id);
+  if (i < 0) return [];
+  const j = move === 'first' ? 0 : i + move;
+  if (j < 0 || j >= vis.length || j === i) return [];
+  const seq = [...vis];
+  seq.splice(i, 1);
+  seq.splice(j, 0, id);
+  const slots = vis.map((v) => pos.get(v)).sort((a, b) => a - b);
+  seq.forEach((v, k) => pos.set(v, slots[k]));
+  return sorted.filter((it) => it.order !== pos.get(it.id)).map((it) => ({ ...it, order: pos.get(it.id) }));
+}
+
 // ---------- Nombres ----------
 
 const round2 = (x) => Math.round(x * 100) / 100;

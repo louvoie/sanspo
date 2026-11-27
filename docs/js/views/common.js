@@ -1,9 +1,9 @@
 // Éléments partagés entre les écrans : lignes de liste, regroupement par jour,
 // et formulaire de création / modification des éléments de listes.
 
-import { h, icon, field, textInput, numInput, segmented, openSheet, toast, safe } from '../ui.js';
-import { KINDS, fmtNum, parseNum, isNum, refText } from '../model.js';
-import { itemsOf, saveItem, newId, entriesOf } from '../store.js';
+import { h, icon, field, textInput, numInput, segmented, openSheet, toast, safe, buzz } from '../ui.js';
+import { KINDS, fmtNum, parseNum, isNum, refText, normalizeOrder, reorder } from '../model.js';
+import { itemsOf, saveItem, newId, entriesOf, commit } from '../store.js';
 import { dayKey, dayLabel } from '../time.js';
 
 export function emptyState(text, btnLabel, onClick) {
@@ -50,6 +50,28 @@ export function dayGroups(entries, renderEntry, { title } = {}) {
 
 export function addButton(label, onClick) {
   return h('button', { type: 'button', class: 'btn btn-ghost', onclick: onClick }, icon('add'), label);
+}
+
+// ---------- Ordre personnalisé ----------
+
+/** Éléments affichés ensemble (même liste, même onglet pour les exercices), dans l'ordre. */
+export function siblings(it) {
+  const list = itemsOf(it.kind);
+  return it.kind === 'exercise' ? list.filter((e) => (e.tab || 'machine') === (it.tab || 'machine')) : list;
+}
+
+/** Déplace un élément : -1 (avant), +1 (après) ou 'first'. */
+export async function moveItem(it, move) {
+  const changed = reorder(itemsOf(it.kind, { archived: 'all' }), siblings(it).map((x) => x.id), it.id, move);
+  if (!changed.length) return false;
+  await commit(changed.map((item) => ({ item })));
+  buzz(10);
+  return true;
+}
+
+/** Lien vers l'écran de gestion, où l'on change l'ordre. */
+export function orderLink(kind, retour) {
+  return h('a', { class: 'link-small', href: `#/listes/${kind}?retour=${encodeURIComponent(retour)}` }, 'Changer l’ordre');
 }
 
 export function itemSubtitle(it) {
@@ -194,7 +216,14 @@ export function editItem(kind, existing = null, preset = {}) {
       if (dup) throw new Error(dup.archived ? 'Ce nom existe déjà parmi les éléments archivés (Plus › listes).' : 'Ce nom existe déjà.');
       it.name = name;
       for (const c of collectors) c();
-      await saveItem(it);
+      if (existing) await saveItem(it);
+      else {
+        // Nouvel élément : placé à la fin de la liste (l'utilisatrice le remonte si besoin).
+        const all = itemsOf(kind, { archived: 'all' });
+        const renumbered = normalizeOrder(all);
+        it.order = all.length + 1;
+        await commit([...renumbered.map((item) => ({ item })), { item: it }]);
+      }
       result = it;
       await sheet.close();
     });
@@ -207,8 +236,18 @@ export function editItem(kind, existing = null, preset = {}) {
       toast(next.archived ? 'Archivé : il disparaît des choix, son historique est conservé.' : 'Restauré dans les choix.');
     });
 
+    const toFirst = safe(async () => {
+      if (await moveItem(existing, 'first')) {
+        result = existing;
+        toast(`« ${existing.name} » est maintenant en premier.`);
+      }
+      await sheet.close();
+    });
+    const isFirst = existing && !existing.archived && siblings(existing)[0]?.id === existing.id;
+
     content.push(
       h('div', { class: 'sheet-actions' }, h('button', { type: 'button', class: 'btn btn-primary btn-big', onclick: save }, 'Enregistrer')),
+      existing && !existing.archived && !isFirst && h('button', { type: 'button', class: 'btn btn-link', onclick: toFirst }, icon('top'), 'Mettre en premier'),
       existing &&
         h(
           'button',

@@ -7,7 +7,7 @@ import { state, itemsOf, entriesOf, getSetting, commit, putEntry, newId, itemNam
 import { fmtTimer, fmtDuration, fmtTime, fmtDate, dayKey, todayKey, fromInputDT } from '../time.js';
 import { parseNum, isNum, cardioMeasureText } from '../model.js';
 import { refresh } from '../nav.js';
-import { editItem, emptyState, dayGroups, sectionLabel, addButton } from './common.js';
+import { editItem, emptyState, dayGroups, sectionLabel, addButton, orderLink } from './common.js';
 
 let selected = null;
 let measureDraft = {};
@@ -59,7 +59,7 @@ function startScreen() {
     title: 'Cardio',
     actions: ACTIONS,
     body: [
-      sectionLabel('Activité'),
+      sectionLabel('Activité', acts.length > 1 ? orderLink('cardio', 'cardio') : null),
       acts.length
         ? h(
             'div',

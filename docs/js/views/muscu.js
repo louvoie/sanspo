@@ -19,7 +19,7 @@ import {
   markLines,
 } from '../model.js';
 import { refresh } from '../nav.js';
-import { editItem, emptyState, dayGroups, addButton } from './common.js';
+import { editItem, emptyState, dayGroups, addButton, orderLink } from './common.js';
 
 const TAB_KEY = 'muscuTab';
 let expandedId = null;
@@ -432,6 +432,7 @@ export function muscuMain(tabParam) {
             newExercise,
           ),
       list.length ? addButton('Nouvel exercice', newExercise) : null,
+      list.length > 1 ? h('div', { class: 'center mt' }, orderLink('exercise', `muscu/${tab}`)) : null,
     ],
     mounted: () => {
       if (scrollToOpen && expandedId) {

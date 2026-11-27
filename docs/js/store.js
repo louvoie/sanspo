@@ -3,6 +3,7 @@
 
 import * as db from './db.js';
 import { SCHEMA_VERSION, migrateData } from './migrations.js';
+import { byOrder } from './model.js';
 
 export const state = {
   items: new Map(),
@@ -57,7 +58,6 @@ export function newId() {
 
 // ---------- Lecture ----------
 
-const byName = (a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
 const byDateDesc = (a, b) => b.at - a.at || (b.createdAt || 0) - (a.createdAt || 0);
 
 /** archived : false (actifs), true (archivés) ou 'all' */
@@ -68,7 +68,7 @@ export function itemsOf(kind, { archived = false } = {}) {
     if (archived !== 'all' && !!i.archived !== archived) continue;
     out.push(i);
   }
-  return out.sort(byName);
+  return out.sort(byOrder);
 }
 
 export const item = (id) => state.items.get(id);

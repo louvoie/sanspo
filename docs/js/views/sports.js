@@ -5,7 +5,7 @@ import { itemsOf, entriesOf, commit, putEntry, newId, itemName, item } from '../
 import { fmtTime, fmtDate, fmtDuration, fromInputDT } from '../time.js';
 import { parseNum } from '../model.js';
 import { refresh } from '../nav.js';
-import { editItem, emptyState, dayGroups, sectionLabel, addButton } from './common.js';
+import { editItem, emptyState, dayGroups, sectionLabel, addButton, orderLink } from './common.js';
 
 export function sportForm(entry, itemId) {
   const editing = !!entry;
@@ -106,7 +106,7 @@ export function sportsMain() {
       { icon: 'list', label: 'Gérer les sports', href: '#/listes/sport?retour=sports' },
     ],
     body: [
-      sectionLabel('Nouvelle séance'),
+      sectionLabel('Nouvelle séance', acts.length > 1 ? orderLink('sport', 'sports') : null),
       acts.length
         ? h(
             'div',

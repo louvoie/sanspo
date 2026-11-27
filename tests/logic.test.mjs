@@ -88,6 +88,42 @@ test('repères : sens selon le mode de répétitions', () => {
   assert.equal(M.nextSign('-'), '');
 });
 
+// ---------- Ordre des listes ----------
+
+const names = (list) => list.map((x) => x.name).join(',');
+const apply = (all, changed) => all.map((it) => changed.find((c) => c.id === it.id) || it).sort(M.byOrder);
+
+test('ordre : les éléments sans numéro viennent après, par ordre alphabétique', () => {
+  const list = [{ name: 'Zumba' }, { name: 'Yoga', order: 2 }, { name: 'Aviron' }, { name: 'Natation', order: 1 }];
+  assert.equal(names([...list].sort(M.byOrder)), 'Natation,Yoga,Aviron,Zumba');
+});
+
+test('ordre : monter, descendre, mettre en premier', () => {
+  let all = ['A', 'B', 'C', 'D'].map((n) => ({ id: n, name: n }));
+  const ids = () => all.map((x) => x.id);
+  all = apply(all, M.reorder(all, ids(), 'C', -1));
+  assert.equal(names(all), 'A,C,B,D');
+  all = apply(all, M.reorder(all, ids(), 'A', 1));
+  assert.equal(names(all), 'C,A,B,D');
+  all = apply(all, M.reorder(all, ids(), 'D', 'first'));
+  assert.equal(names(all), 'D,C,A,B');
+  assert.deepEqual(M.reorder(all, ids(), 'D', -1), [], 'déjà en premier');
+  assert.deepEqual(M.reorder(all, ids(), 'B', 1), [], 'déjà en dernier');
+});
+
+test('ordre : un déplacement dans un sous-ensemble ne bouge pas les autres', () => {
+  // Machines : M1, M2 ; poids libres : L1 ; archivé : X
+  let all = [
+    { id: 'M1', name: 'M1', order: 1 },
+    { id: 'L1', name: 'L1', order: 2 },
+    { id: 'X', name: 'X', order: 3, archived: true },
+    { id: 'M2', name: 'M2', order: 4 },
+  ];
+  all = apply(all, M.reorder(all, ['M1', 'M2'], 'M2', -1));
+  assert.equal(names(all), 'M2,L1,X,M1');
+  assert.equal(names(M.normalizeOrder(all).length ? apply(all, M.normalizeOrder(all)) : all), 'M2,L1,X,M1');
+});
+
 // ---------- Traitements et mesures ----------
 
 test('traitements en cours', () => {

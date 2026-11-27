@@ -6,7 +6,7 @@ import { itemsOf, entriesOf, commit, putEntry, newId, itemName, item } from '../
 import { dayKey, todayKey, addDays, fmtKey, fmtDate, fmtTime, fmtDateTime, fromInputDT, keyToTs, isKey } from '../time.js';
 import { parseNum, isNum, treatmentActiveOn, treatmentLabel, measureValueText, refText, isOut } from '../model.js';
 import { refresh, go } from '../nav.js';
-import { editItem, emptyState, dayGroups, sectionLabel, addButton, row } from './common.js';
+import { editItem, emptyState, dayGroups, sectionLabel, addButton, row, orderLink } from './common.js';
 
 const SUB_KEY = 'santeTab';
 
@@ -149,7 +149,7 @@ function symptomsBody() {
   return {
     actions: [{ icon: 'list', label: 'Gérer les symptômes', href: '#/listes/symptom?retour=sante%2Fsymptomes' }],
     body: [
-      sectionLabel('Noter un symptôme maintenant'),
+      sectionLabel('Noter un symptôme', syms.length > 1 ? orderLink('symptom', 'sante/symptomes') : null),
       syms.length
         ? h(
             'div',
@@ -376,7 +376,7 @@ function treatmentsBody() {
             ),
           )
         : h('p', { class: 'muted' }, 'Aucun traitement en cours.'),
-      sectionLabel('Nouvelle saisie'),
+      sectionLabel('Nouvelle saisie', trs.length > 1 ? orderLink('treatment', 'sante/traitements') : null),
       trs.length
         ? h(
             'div',
@@ -599,7 +599,7 @@ function measuresBody() {
     actions: [{ icon: 'list', label: 'Gérer les types de mesures', href: '#/listes/measureType?retour=sante%2Fmesures' }],
     body: [
       hasSimple ? h('button', { type: 'button', class: 'btn btn-secondary mt', onclick: bilanForm }, icon('add'), 'Saisir un bilan sanguin') : null,
-      sectionLabel('Nouvelle mesure'),
+      sectionLabel('Nouvelle mesure', types.length > 1 ? orderLink('measureType', 'sante/mesures') : null),
       types.length
         ? h(
             'div',

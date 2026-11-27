@@ -7,7 +7,12 @@ import { KINDS, fmtNum, parseNum, isNum } from '../model.js';
 import { buildExport, EXPORT_SECTIONS } from '../exporter.js';
 import { makeBackup, parseBackup, backupFileName } from '../backup.js';
 import { refresh, go } from '../nav.js';
-import { editItem, emptyState, sectionLabel, row, itemSubtitle } from './common.js';
+import { editItem, emptyState, sectionLabel, row, itemSubtitle, moveItem } from './common.js';
+
+const el = h;
+// Élément tout juste déplacé : mis en évidence quelques secondes pour le suivre des yeux.
+let lastMoved = null;
+let lastMovedAt = 0;
 
 const APP_VERSION = self.APP_VERSION || '';
 
@@ -263,16 +268,45 @@ export function listsView(kind, query) {
   };
   const itemRow = (it) => row({ title: it.name, sub: itemSubtitle(it), onClick: edit(it) });
 
+  // Ligne d'un élément actif : toucher le nom pour modifier, flèches pour changer sa place.
+  const move = (it, dir) =>
+    safe(async () => {
+      if (await moveItem(it, dir)) {
+        lastMoved = it.id;
+        lastMovedAt = Date.now();
+        refresh();
+      }
+    });
+  const orderedRows = (list) =>
+    el(
+      'div',
+      { class: 'card list' },
+      list.map((it, i) =>
+        el(
+          'div',
+          { class: 'row-pair ordered' + (it.id === lastMoved && Date.now() - lastMovedAt < 4000 ? ' just-moved' : '') },
+          el('span', { class: 'order-num' }, String(i + 1)),
+          row({ title: it.name, sub: itemSubtitle(it), onClick: edit(it) }),
+          el(
+            'span',
+            { class: 'move-btns' },
+            el('button', { type: 'button', class: 'icon-btn', 'aria-label': `Monter ${it.name}`, disabled: i === 0, onclick: move(it, -1) }, icon('up')),
+            el('button', { type: 'button', class: 'icon-btn', 'aria-label': `Descendre ${it.name}`, disabled: i === list.length - 1, onclick: move(it, 1) }, icon('down')),
+          ),
+        ),
+      ),
+    );
+
   let activeBlock;
   if (!active.length) activeBlock = h('p', { class: 'muted' }, 'Aucun élément actif.');
   else if (kind === 'exercise') {
     const m = active.filter((e) => (e.tab || 'machine') === 'machine');
     const f = active.filter((e) => e.tab === 'free');
     activeBlock = [
-      m.length ? [sectionLabel('Machines'), h('div', { class: 'card list' }, m.map(itemRow))] : null,
-      f.length ? [sectionLabel('Poids libres'), h('div', { class: 'card list' }, f.map(itemRow))] : null,
+      m.length ? [sectionLabel('Machines'), orderedRows(m)] : null,
+      f.length ? [sectionLabel('Poids libres'), orderedRows(f)] : null,
     ];
-  } else activeBlock = h('div', { class: 'card list' }, active.map(itemRow));
+  } else activeBlock = orderedRows(active);
 
   return {
     title: def.label,
@@ -280,7 +314,11 @@ export function listsView(kind, query) {
     actions: [],
     body: [
       h('button', { type: 'button', class: 'btn btn-primary', onclick: add }, icon('add'), def.add),
-      h('p', { class: 'hint' }, 'Touchez un élément pour le renommer ou l’archiver. Un élément archivé disparaît des choix mais garde son historique.'),
+      h(
+        'p',
+        { class: 'hint' },
+        'Les flèches changent l’ordre d’affichage : le n° 1 apparaît en premier (en haut à gauche des boutons). Touchez un nom pour le renommer, le mettre en premier ou l’archiver ; un élément archivé disparaît des choix mais garde son historique.',
+      ),
       activeBlock,
       kind === 'cardio' ? h('a', { class: 'link-small mt-block', href: `#/listes/cardioMeasure?retour=${encodeURIComponent(retour || 'plus')}` }, 'Gérer aussi les mesures cardio (FC, distance…) →') : null,
       kind === 'exercise' ? h('a', { class: 'link-small mt-block', href: '#/plus/poids-libres' }, 'Poids libres disponibles →') : null,
