@@ -1,0 +1,227 @@
+// Éléments partagés entre les écrans : lignes de liste, regroupement par jour,
+// et formulaire de création / modification des éléments de listes.
+
+import { h, icon, field, textInput, numInput, segmented, openSheet, toast, safe } from '../ui.js';
+import { KINDS, fmtNum, parseNum, isNum, refText } from '../model.js';
+import { itemsOf, saveItem, newId, entriesOf } from '../store.js';
+import { dayKey, dayLabel } from '../time.js';
+
+export function emptyState(text, btnLabel, onClick) {
+  return h(
+    'div',
+    { class: 'empty' },
+    h('p', text),
+    btnLabel && h('button', { type: 'button', class: 'btn btn-primary', onclick: onClick }, icon('add'), btnLabel),
+  );
+}
+
+export function sectionLabel(text, extra) {
+  return h('div', { class: 'section-label' }, h('span', text), extra);
+}
+
+/** Ligne cliquable d'une liste. */
+export function row({ title, sub, right, onClick, href, cls = '' }) {
+  const content = [
+    h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, title), sub && h('span', { class: 'row-sub' }, sub)),
+    right,
+    icon('chevron', 'row-chev'),
+  ];
+  return href
+    ? h('a', { class: `row ${cls}`, href }, content)
+    : h('button', { type: 'button', class: `row ${cls}`, onclick: onClick }, content);
+}
+
+/** Regroupe des saisies (déjà triées) par jour, avec un titre par jour. */
+export function dayGroups(entries, renderEntry, { title } = {}) {
+  const groups = [];
+  let cur = null;
+  for (const e of entries) {
+    const k = dayKey(e.at);
+    if (!cur || cur.key !== k) {
+      cur = { key: k, list: [] };
+      groups.push(cur);
+    }
+    cur.list.push(e);
+  }
+  return groups.map((g) =>
+    h('section', { class: 'day-group' }, h('h3', { class: 'day-title' }, title ? title(g.key) : dayLabel(g.key)), h('div', { class: 'card list' }, g.list.map(renderEntry))),
+  );
+}
+
+export function addButton(label, onClick) {
+  return h('button', { type: 'button', class: 'btn btn-ghost', onclick: onClick }, icon('add'), label);
+}
+
+export function itemSubtitle(it) {
+  switch (it.kind) {
+    case 'exercise':
+      return it.tab === 'machine' ? `Machine · de ${fmtNum(it.min)} à ${fmtNum(it.max)} kg, par ${fmtNum(it.step)}` : 'Poids libres';
+    case 'cardioMeasure':
+      return it.unit ? `Unité : ${it.unit}` : '';
+    case 'treatment':
+      return it.dosage || '';
+    case 'measureType': {
+      if (it.mtype === 'bp') return 'Tension artérielle (mmHg), pouls facultatif';
+      return [it.unit, refText(it)].filter(Boolean).join(' · ');
+    }
+    default:
+      return '';
+  }
+}
+
+/**
+ * Crée ou modifie un élément de liste (nom + champs propres au type).
+ * Renvoie une promesse : l'élément enregistré, ou null si annulé.
+ */
+export function editItem(kind, existing = null, preset = {}) {
+  return new Promise((resolve) => {
+    const def = KINDS[kind];
+    const it = existing ? { ...existing } : { id: newId(), kind, name: '', archived: false, createdAt: Date.now(), ...preset };
+    let result = null;
+    const nameIn = textInput({ value: it.name, placeholder: def.placeholder });
+    const content = [field('Nom', nameIn)];
+    const collectors = [];
+
+    if (kind === 'cardioMeasure') {
+      const unit = textInput({ value: it.unit || '', placeholder: 'bpm, km, kcal…', maxlength: 20 });
+      content.push(field('Unité', unit));
+      collectors.push(() => {
+        it.unit = unit.value.trim();
+      });
+    }
+
+    if (kind === 'exercise') {
+      it.tab = it.tab || 'machine';
+      const min = numInput({ value: it.min, placeholder: '5' });
+      const max = numInput({ value: it.max, placeholder: '80' });
+      const step = numInput({ value: it.step, placeholder: '5' });
+      const machineBox = h(
+        'div',
+        { class: 'subbox' },
+        h('p', { class: 'hint' }, 'Poids disponibles sur la machine, en kg. Le sélecteur ne proposera que ces valeurs.'),
+        h('div', { class: 'grid-3' }, field('Minimum', min), field('Maximum', max), field('Pas', step)),
+      );
+      const freeHint = h('p', { class: 'hint' }, 'Les poids proposés sont ceux de la liste commune « Poids libres disponibles » (Plus).');
+      const sync = () => {
+        machineBox.hidden = it.tab !== 'machine';
+        freeHint.hidden = it.tab === 'machine';
+      };
+      const seg = segmented(
+        [
+          { value: 'machine', label: 'Machine' },
+          { value: 'free', label: 'Poids libres' },
+        ],
+        it.tab,
+        (v) => {
+          it.tab = v;
+          sync();
+        },
+      );
+      sync();
+      content.push(field('Onglet', seg), machineBox, freeHint);
+      collectors.push(() => {
+        if (it.tab !== 'machine') return;
+        const a = parseNum(min.value);
+        const b = parseNum(max.value);
+        const s = parseNum(step.value);
+        if (![a, b, s].every(isNum)) throw new Error('Indiquez le minimum, le maximum et le pas de la machine.');
+        if (a < 0 || s <= 0 || b < a) throw new Error('Vérifiez les poids : minimum inférieur au maximum, pas supérieur à 0.');
+        if ((b - a) / s > 300) throw new Error('Trop de valeurs possibles : augmentez le pas.');
+        Object.assign(it, { min: a, max: b, step: s });
+      });
+    }
+
+    if (kind === 'treatment') {
+      const dosage = textInput({ value: it.dosage || '', placeholder: 'Ex. : 500 mg, 1 comprimé matin et soir', maxlength: 120 });
+      content.push(field('Dosage (facultatif)', dosage));
+      collectors.push(() => {
+        it.dosage = dosage.value.trim();
+      });
+    }
+
+    if (kind === 'measureType') {
+      it.mtype = it.mtype || 'simple';
+      const used = existing && entriesOf('measure', (e) => e.itemId === it.id).length > 0;
+      const unit = textInput({ value: it.unit || '', placeholder: 'kg, g/L, µg/L…', maxlength: 20 });
+      const refMin = numInput({ value: it.refMin });
+      const refMax = numInput({ value: it.refMax });
+      const simpleBox = h(
+        'div',
+        { class: 'subbox' },
+        field('Unité', unit),
+        h('p', { class: 'hint' }, 'Valeurs de référence du laboratoire (facultatives). Une valeur en dehors sera signalée.'),
+        h('div', { class: 'grid-2' }, field('Minimum', refMin), field('Maximum', refMax)),
+      );
+      const bpHint = h('p', { class: 'hint' }, 'Deux valeurs (systolique et diastolique, en mmHg) et le pouls facultatif.');
+      const sync = () => {
+        simpleBox.hidden = it.mtype === 'bp';
+        bpHint.hidden = it.mtype !== 'bp';
+      };
+      const seg = segmented(
+        [
+          { value: 'simple', label: 'Valeur simple', disabled: used },
+          { value: 'bp', label: 'Tension artérielle', disabled: used },
+        ],
+        it.mtype,
+        (v) => {
+          it.mtype = v;
+          sync();
+        },
+      );
+      sync();
+      content.push(field('Forme', seg, used ? 'La forme ne peut plus changer : des valeurs sont déjà saisies.' : null), simpleBox, bpHint);
+      collectors.push(() => {
+        if (it.mtype === 'bp') {
+          it.unit = 'mmHg';
+          it.refMin = null;
+          it.refMax = null;
+          return;
+        }
+        const a = parseNum(refMin.value);
+        const b = parseNum(refMax.value);
+        if (Number.isNaN(a) || Number.isNaN(b)) throw new Error('Valeur de référence illisible.');
+        if (isNum(a) && isNum(b) && a > b) throw new Error('Le minimum de référence dépasse le maximum.');
+        it.unit = unit.value.trim();
+        it.refMin = a;
+        it.refMax = b;
+      });
+    }
+
+    const save = safe(async () => {
+      const name = nameIn.value.trim().replace(/\s+/g, ' ');
+      if (!name) throw new Error('Indiquez un nom.');
+      const dup = itemsOf(kind, { archived: 'all' }).find((o) => o.id !== it.id && o.name.toLocaleLowerCase('fr') === name.toLocaleLowerCase('fr'));
+      if (dup) throw new Error(dup.archived ? 'Ce nom existe déjà parmi les éléments archivés (Plus › listes).' : 'Ce nom existe déjà.');
+      it.name = name;
+      for (const c of collectors) c();
+      await saveItem(it);
+      result = it;
+      await sheet.close();
+    });
+
+    const toggleArchive = safe(async () => {
+      const next = { ...existing, archived: !existing.archived };
+      await saveItem(next);
+      result = next;
+      await sheet.close();
+      toast(next.archived ? 'Archivé : il disparaît des choix, son historique est conservé.' : 'Restauré dans les choix.');
+    });
+
+    content.push(
+      h('div', { class: 'sheet-actions' }, h('button', { type: 'button', class: 'btn btn-primary btn-big', onclick: save }, 'Enregistrer')),
+      existing &&
+        h(
+          'button',
+          { type: 'button', class: 'btn btn-link' + (existing.archived ? '' : ' muted-link'), onclick: toggleArchive },
+          existing.archived ? 'Restaurer dans les choix' : 'Archiver (garde l’historique)',
+        ),
+    );
+
+    const sheet = openSheet({
+      title: existing ? `Modifier « ${existing.name} »` : def.add,
+      content,
+      onClose: () => resolve(result),
+    });
+    if (!existing) setTimeout(() => nameIn.focus(), 260);
+  });
+}

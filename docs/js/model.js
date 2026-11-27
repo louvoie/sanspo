@@ -1,0 +1,154 @@
+// Règles métier pures (sans accès au stockage ni à l'écran), testées par tests/*.test.mjs.
+
+export const KINDS = {
+  cardio: { label: 'Activités cardio', add: 'Nouvelle activité cardio', placeholder: 'Course, vélo, rameur…' },
+  cardioMeasure: { label: 'Mesures cardio', add: 'Nouvelle mesure cardio', placeholder: 'FC moyenne, FC max, distance…' },
+  exercise: { label: 'Exercices de musculation', add: 'Nouvel exercice', placeholder: 'Presse à cuisses, curl haltères…' },
+  sport: { label: 'Autres sports', add: 'Nouveau sport', placeholder: 'Yoga, natation, randonnée…' },
+  symptom: { label: 'Symptômes', add: 'Nouveau symptôme', placeholder: 'Migraine, douleur au genou…' },
+  treatment: { label: 'Traitements', add: 'Nouveau traitement', placeholder: 'Nom du traitement' },
+  measureType: { label: 'Types de mesures', add: 'Nouveau type de mesure', placeholder: 'Poids, glycémie, ferritine…' },
+};
+
+// ---------- Nombres ----------
+
+const round2 = (x) => Math.round(x * 100) / 100;
+
+/** 2.5 → "2,5" */
+export function fmtNum(n) {
+  if (n == null || !Number.isFinite(n)) return '';
+  return String(round2(n)).replace('.', ',');
+}
+
+/** "2,5" → 2.5 ; "" → null ; texte invalide → NaN */
+export function parseNum(s) {
+  if (s == null) return null;
+  const t = String(s).trim().replace(/\s/g, '').replace(',', '.');
+  if (t === '') return null;
+  if (!/^-?\d*\.?\d+$|^-?\d+\.$/.test(t)) return NaN;
+  return Number(t);
+}
+
+export const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
+
+// ---------- Musculation ----------
+
+export const fmtWeight = (w) => (w == null || !Number.isFinite(w) ? '—' : `${fmtNum(w)} kg`);
+export const fmtReps = (r) => (r === 'instinct' ? 'Instinct' : String(r));
+
+/** Poids proposés pour une machine : du minimum au maximum, par pas. */
+export function machineWeights(ex) {
+  const { min, max, step } = ex || {};
+  if (!isNum(min)) return [];
+  if (!isNum(max) || !isNum(step) || step <= 0 || max < min) return [min];
+  const n = Math.floor((max - min) / step + 1e-9);
+  const out = [];
+  for (let i = 0; i <= n && i <= 500; i++) out.push(round2(min + i * step));
+  return out;
+}
+
+export function weightOptions(ex, freeWeights) {
+  if (ex?.tab === 'machine') return machineWeights(ex);
+  return [...new Set((freeWeights || []).filter(isNum))].sort((a, b) => a - b);
+}
+
+/**
+ * Réglages par défaut d'un exercice : ceux de la saisie la plus récente
+ * (poids, séries, répétitions). Les repères ne changent jamais le poids.
+ * @param entries saisies de l'exercice, triées de la plus récente à la plus ancienne
+ */
+export function strengthDefaults(ex, entries, freeWeights) {
+  const last = entries && entries[0];
+  if (last) return { weight: last.weight, sets: last.sets, reps: last.reps };
+  const opts = weightOptions(ex, freeWeights);
+  return { weight: opts.length ? opts[0] : null, sets: 3, reps: 10 };
+}
+
+export function strengthSummary(d) {
+  return `${fmtWeight(d.weight)} · ${d.sets} × ${fmtReps(d.reps)}`;
+}
+
+// Repères par série. En interne, chaque pastille vaut '', '+' ou '-'.
+// À l'enregistrement, on stocke le sens du repère (selon le mode de répétitions).
+export const MARKS = {
+  heavier: { sign: '+', text: 'poids tenté plus lourd' },
+  lighter: { sign: '-', text: 'a dû baisser le poids' },
+  longer: { sign: '+', text: 'série ressentie plus longue' },
+  shorter: { sign: '-', text: 'série ressentie plus courte' },
+};
+
+export function markCode(sign, reps) {
+  if (sign !== '+' && sign !== '-') return '';
+  const instinct = reps === 'instinct';
+  if (sign === '+') return instinct ? 'longer' : 'heavier';
+  return instinct ? 'shorter' : 'lighter';
+}
+export const markSign = (code) => MARKS[code]?.sign || '';
+export const markText = (code) => MARKS[code]?.text || '';
+export const nextSign = (s) => (s === '' ? '+' : s === '+' ? '-' : '');
+export const signGlyph = (s) => (s === '+' ? '+' : s === '-' ? '−' : '');
+
+/** Lignes texte des repères : ["Série 3 : poids tenté plus lourd", …] */
+export function markLines(marks) {
+  const out = [];
+  (marks || []).forEach((code, i) => {
+    if (MARKS[code]) out.push(`Série ${i + 1} : ${MARKS[code].text}`);
+  });
+  return out;
+}
+
+export function strengthLine(name, e) {
+  const s = e.sets > 1 ? 'séries' : 'série';
+  if (e.reps === 'instinct') return `${name} : ${fmtWeight(e.weight)}, ${e.sets} ${s}, répétitions à l'instinct`;
+  return `${name} : ${fmtWeight(e.weight)}, ${e.sets} ${s} × ${e.reps} rép.`;
+}
+
+// ---------- Traitements ----------
+
+export function treatmentActiveOn(e, key) {
+  if (!e || e.mode === 'once' || !e.start) return false;
+  return e.start <= key && (!e.end || e.end >= key);
+}
+
+export function treatmentOverlaps(e, from, to) {
+  if (!e || e.mode === 'once' || !e.start) return false;
+  return e.start <= to && (!e.end || e.end >= from);
+}
+
+export function treatmentLabel(item) {
+  if (!item) return 'Traitement supprimé';
+  return item.dosage ? `${item.name} (${item.dosage})` : item.name;
+}
+
+// ---------- Mesures ----------
+
+export function outOfRange(type, v) {
+  if (!type || type.mtype === 'bp' || !isNum(v)) return false;
+  return (isNum(type.refMin) && v < type.refMin) || (isNum(type.refMax) && v > type.refMax);
+}
+
+export function refText(type) {
+  if (!type || type.mtype === 'bp') return '';
+  const a = isNum(type.refMin);
+  const b = isNum(type.refMax);
+  if (a && b) return `réf. ${fmtNum(type.refMin)}–${fmtNum(type.refMax)}`;
+  if (a) return `réf. ≥ ${fmtNum(type.refMin)}`;
+  if (b) return `réf. ≤ ${fmtNum(type.refMax)}`;
+  return '';
+}
+
+export function measureValueText(e, type) {
+  if (type?.mtype === 'bp') {
+    let s = `${fmtNum(e.sys)}/${fmtNum(e.dia)} mmHg`;
+    if (isNum(e.pulse)) s += `, pouls ${fmtNum(e.pulse)} bpm`;
+    return s;
+  }
+  return `${fmtNum(e.value)}${type?.unit ? ' ' + type.unit : ''}`;
+}
+
+export const isOut = (e, type) => outOfRange(type, e.value);
+
+export function cardioMeasureText(m, type) {
+  const name = type?.name ?? 'Mesure';
+  return `${name} ${fmtNum(m.value)}${type?.unit ? ' ' + type.unit : ''}`;
+}

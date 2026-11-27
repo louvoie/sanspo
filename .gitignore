@@ -1,0 +1,10 @@
+# Le dépôt GitHub Pages est public : le cahier des charges reste sur le PC.
+Cahier des charges*.md
+
+# Réglages locaux de Claude Code
+.claude/
+
+# Sauvegardes de données éventuellement copiées ici par erreur
+suivi-sport-*.json
+
+__pycache__/
