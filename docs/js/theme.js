@@ -1,8 +1,39 @@
 // Thèmes de couleurs : 4 foncés, 4 pastels, ou automatique (clair/sombre selon le téléphone).
+// Chaque onglet (Cardio, Muscu, Sports, Santé, Plus) garde sa propre couleur.
 // Les couleurs elles-mêmes sont dans css/app.css ([data-theme="…"]).
 
 import { h, openSheet, buzz, safe } from './ui.js';
-import { setSetting } from './store.js';
+import { getSetting, setSetting } from './store.js';
+
+export const TAB_NAMES = { cardio: 'Cardio', muscu: 'Muscu', sports: 'Sports', sante: 'Santé', plus: 'Plus' };
+
+/** Couleur choisie pour un onglet ; à défaut, l'ancienne couleur commune (v1.2.0), sinon automatique. */
+export function themeFor(tab) {
+  const map = getSetting('themes') || {};
+  return map[tab] || getSetting('theme') || 'auto';
+}
+
+async function setTabTheme(tab, id) {
+  const map = { ...(getSetting('themes') || {}), [tab]: id };
+  await setSetting('themes', map);
+  try {
+    localStorage.setItem('themes', JSON.stringify(map));
+  } catch {
+    /* le choix reste enregistré dans les données */
+  }
+}
+
+/** Recopie les choix dans le stockage du navigateur, lu au démarrage par theme-boot.js. */
+export function syncThemeCache() {
+  try {
+    localStorage.setItem('themes', JSON.stringify(getSetting('themes') || {}));
+    const legacy = getSetting('theme');
+    if (legacy) localStorage.setItem('theme', legacy);
+    else localStorage.removeItem('theme');
+  } catch {
+    /* sans effet si le stockage du navigateur est indisponible */
+  }
+}
 
 export const THEMES = [
   { id: 'auto', name: 'Automatique', group: 'auto', bg: '#f3f6f5', primary: '#0f766e', text: '#102221' },
@@ -25,11 +56,6 @@ export function applyTheme(id) {
   const root = document.documentElement;
   if (t.id === 'auto') root.removeAttribute('data-theme');
   else root.setAttribute('data-theme', t.id);
-  try {
-    localStorage.setItem('theme', t.id);
-  } catch {
-    /* le thème reste appliqué pour cette ouverture */
-  }
   for (const m of document.querySelectorAll('meta[name="theme-color"]')) {
     if (!m.dataset.default) m.dataset.default = m.getAttribute('content');
     m.setAttribute('content', t.id === 'auto' ? m.dataset.default : t.bg);
@@ -48,17 +74,18 @@ function swatch(t, onPick) {
   );
 }
 
-export function themeSheet() {
+export function themeSheet(tab) {
   const pick = safe(async (id) => {
     applyTheme(id);
     buzz(15);
-    await setSetting('theme', id);
+    await setTabTheme(tab, id);
     await s.close();
   });
   const group = (g) => THEMES.filter((t) => t.group === g).map((t) => swatch(t, pick));
   const s = openSheet({
-    title: 'Couleurs',
+    title: `Couleurs — onglet ${TAB_NAMES[tab] || ''}`.trim(),
     content: [
+      h('p', { class: 'hint' }, 'Ce choix ne change que cet onglet ; les autres gardent leur couleur.'),
       h('div', { class: 'swatches one' }, group('auto')),
       h('p', { class: 'hint' }, 'Automatique : clair ou sombre selon le réglage du téléphone.'),
       h('div', { class: 'section-label' }, h('span', 'Foncés')),

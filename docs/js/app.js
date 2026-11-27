@@ -4,7 +4,7 @@ import { load, state, getSetting, setSetting, itemName } from './store.js';
 import { setRenderer } from './nav.js';
 import { h, icon, toast } from './ui.js';
 import { fmtTimer } from './time.js';
-import { applyTheme, currentTheme, themeSheet } from './theme.js';
+import { applyTheme, themeFor, themeSheet, syncThemeCache } from './theme.js';
 import { cardioMain, cardioHistory } from './views/cardio.js';
 import { muscuMain, muscuHistory, exerciseHistory } from './views/muscu.js';
 import { sportsMain, sportsHistory } from './views/sports.js';
@@ -120,14 +120,17 @@ function render({ keepScroll = false } = {}) {
   els.dock.replaceChildren(...dock);
   document.body.classList.toggle('has-dock', dock.length > 0);
 
-  currentNav = match.nav;
+  // Les listes ouvertes depuis un onglet (ex. : « Changer l'ordre » dans Santé) gardent la couleur de cet onglet.
+  const retourTab = new URLSearchParams(qs || '').get('retour')?.split('/')[0];
+  currentNav = path.startsWith('listes/') && MAIN_TABS.includes(retourTab) ? retourTab : match.nav;
+  applyTheme(themeFor(currentNav));
   for (const a of els.tabs) {
-    const on = a.dataset.tab === match.nav;
+    const on = a.dataset.tab === currentNav;
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  if (MAIN_TABS.includes(match.nav)) lsSet('lastTab', match.nav);
+  if (MAIN_TABS.includes(currentNav)) lsSet('lastTab', currentNav);
 
   renderBanners(path);
   cleanup = v.cleanup || null;
@@ -244,7 +247,7 @@ async function init() {
 
   els.back.replaceChildren(icon('back'));
   els.themeBtn.replaceChildren(icon('palette'));
-  els.themeBtn.addEventListener('click', () => themeSheet());
+  els.themeBtn.addEventListener('click', () => themeSheet(currentNav));
   els.back.addEventListener('click', (ev) => {
     ev.preventDefault();
     const target = els.back.getAttribute('href');
@@ -269,8 +272,8 @@ async function init() {
   }
 
   if (!getSetting('firstLaunch')) await setSetting('firstLaunch', Date.now());
-  // Thème : celui des données (sauvegarde restaurée comprise), sinon celui déjà appliqué au démarrage.
-  applyTheme(getSetting('theme') || currentTheme());
+  // Couleurs par onglet : la référence est dans les données (sauvegarde comprise) ; copie pour le démarrage.
+  syncThemeCache();
   // Au premier lancement (et tant que ce n'est pas accordé) : demande de stockage persistant.
   requestPersistence();
 

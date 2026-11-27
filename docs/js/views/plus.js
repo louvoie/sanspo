@@ -7,7 +7,7 @@ import { KINDS, fmtNum, parseNum, isNum } from '../model.js';
 import { buildExport, EXPORT_SECTIONS } from '../exporter.js';
 import { makeBackup, parseBackup, backupFileName } from '../backup.js';
 import { refresh, go } from '../nav.js';
-import { applyTheme } from '../theme.js';
+import { syncThemeCache } from '../theme.js';
 import { editItem, emptyState, sectionLabel, row, itemSubtitle, moveItem, labelOf } from './common.js';
 
 const el = h;
@@ -238,7 +238,7 @@ export function backupView() {
       );
       if (!ok) return;
       await replaceAllData(parsed.data, { lastBackup: parsed.exportedAt ?? null });
-      applyTheme(getSetting('theme') || 'auto');
+      syncThemeCache();
       buzz([60, 40, 60]);
       toast('Données restaurées.');
       go('#/plus');
