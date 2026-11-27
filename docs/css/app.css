@@ -1233,10 +1233,23 @@ a.row:active {
   color: var(--muted);
   font-size: 15px;
 }
-.ex-history {
+.ex-links {
   display: flex;
-  justify-content: center;
-  padding: 4px 0 14px;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 8px 8px;
+}
+.ex-links .btn-link {
+  font-size: 15px;
+}
+.ex-links .icon {
+  width: 18px;
+  height: 18px;
+}
+.long-press {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* ---------- Traitements ---------- */

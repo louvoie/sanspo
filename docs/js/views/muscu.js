@@ -21,7 +21,7 @@ import {
   FEELS,
 } from '../model.js';
 import { refresh } from '../nav.js';
-import { editItem, emptyState, dayGroups, addButton, orderLink, labelOf } from './common.js';
+import { editItem, emptyState, dayGroups, addButton, orderLink, labelOf, editable, editHint } from './common.js';
 
 const TAB_KEY = 'muscuTab';
 let expandedId = null;
@@ -414,17 +414,20 @@ function exerciseCard(ex) {
     h(
       'div',
       { class: 'ex-head' },
-      h(
-        'button',
-        { type: 'button', class: 'ex-main', 'aria-expanded': String(isOpen), onclick: toggle },
+      editable(
         h(
-          'span',
-          { class: 'ex-name' },
-          ex.icon ? h('span', { class: 'ex-icon', 'aria-hidden': 'true' }, ex.icon) : null,
-          h('span', ex.name),
-          doneToday ? icon('check', 'ex-check') : null,
+          'button',
+          { type: 'button', class: 'ex-main', 'aria-expanded': String(isOpen), onclick: toggle },
+          h(
+            'span',
+            { class: 'ex-name' },
+            ex.icon ? h('span', { class: 'ex-icon', 'aria-hidden': 'true' }, ex.icon) : null,
+            h('span', ex.name),
+            doneToday ? icon('check', 'ex-check') : null,
+          ),
+          h('span', { class: 'ex-defaults' }, doneToday ? `Fait aujourd’hui · ${summary}` : summary),
         ),
-        h('span', { class: 'ex-defaults' }, doneToday ? `Fait aujourd’hui · ${summary}` : summary),
+        ex,
       ),
       h(
         'button',
@@ -433,7 +436,19 @@ function exerciseCard(ex) {
       ),
     ),
     isOpen ? strengthEditor(ex, draft, { onSave, onDelete }) : null,
-    isOpen ? h('a', { class: 'link-small ex-history', href: `#/muscu/exercice/${ex.id}` }, icon('history'), 'Historique de l’exercice') : null,
+    isOpen
+      ? h(
+          'div',
+          { class: 'ex-links' },
+          h('a', { class: 'link-small', href: `#/muscu/exercice/${ex.id}` }, icon('history'), 'Historique'),
+          h(
+            'button',
+            { type: 'button', class: 'btn btn-link', onclick: async () => (await editItem('exercise', item(ex.id))) && refresh() },
+            icon('edit'),
+            'Nom, icône, poids',
+          ),
+        )
+      : null,
   );
 }
 
@@ -482,6 +497,7 @@ export function muscuMain(tabParam) {
             newExercise,
           ),
       list.length ? addButton('Nouvel exercice', newExercise) : null,
+      list.length ? editHint() : null,
       list.length > 1 ? h('div', { class: 'center mt' }, orderLink('exercise', `muscu/${tab}`)) : null,
     ],
     mounted: () => {

@@ -6,7 +6,7 @@ import { itemsOf, entriesOf, commit, putEntry, newId, item } from '../store.js';
 import { dayKey, todayKey, addDays, fmtKey, fmtDate, fmtTime, fmtDateTime, fromInputDT, keyToTs, isKey } from '../time.js';
 import { parseNum, isNum, treatmentActiveOn, treatmentLabel, measureValueText, refText, isOut } from '../model.js';
 import { refresh, go } from '../nav.js';
-import { editItem, emptyState, dayGroups, sectionLabel, addButton, row, orderLink, choiceContent, labelOf } from './common.js';
+import { editItem, emptyState, dayGroups, sectionLabel, addButton, row, orderLink, choiceContent, labelOf, editable, editHint } from './common.js';
 
 const SUB_KEY = 'santeTab';
 
@@ -155,15 +155,19 @@ function symptomsBody() {
             'div',
             { class: 'choice-grid' },
             syms.map((s) =>
-              h(
-                'button',
-                { type: 'button', class: 'choice tap', onclick: () => record(s) },
-                choiceContent(s, `${count7.get(s.id) || 0} sur 7 jours`),
+              editable(
+                h(
+                  'button',
+                  { type: 'button', class: 'choice tap', onclick: () => record(s) },
+                  choiceContent(s, `${count7.get(s.id) || 0} sur 7 jours`),
+                ),
+                s,
               ),
             ),
           )
         : emptyState('Aucun symptôme pour l’instant. Chaque symptôme créé devient une catégorie comptée.', 'Créer un symptôme', newSymptom),
       syms.length ? addButton('Nouveau symptôme', newSymptom) : null,
+      syms.length ? editHint() : null,
       sectionLabel('Comptage'),
       seg,
       custom,
@@ -380,10 +384,11 @@ function treatmentsBody() {
         ? h(
             'div',
             { class: 'choice-grid' },
-            trs.map((tr) => h('button', { type: 'button', class: 'choice', onclick: () => treatmentForm(null, tr.id) }, choiceContent(tr, tr.dosage))),
+            trs.map((tr) => editable(h('button', { type: 'button', class: 'choice', onclick: () => treatmentForm(null, tr.id) }, choiceContent(tr, tr.dosage)), tr)),
           )
         : emptyState('Aucun traitement pour l’instant.', 'Créer un traitement', newTreatment),
       trs.length ? addButton('Nouveau traitement', newTreatment) : null,
+      trs.length ? editHint() : null,
       trs.length ? sectionLabel('Historiques') : null,
       trs.length
         ? h(
@@ -608,17 +613,20 @@ function measuresBody() {
               return h(
                 'div',
                 { class: 'row-pair' },
-                h(
-                  'button',
-                  { type: 'button', class: 'row', onclick: () => measureForm(null, t.id) },
+                editable(
                   h(
-                    'span',
-                    { class: 'row-text' },
-                    h('span', { class: 'row-title' }, labelOf(t)),
-                    h('span', { class: 'row-sub' }, last ? `Dernière : ${measureValueText(last, t)} · ${fmtDate(last.at)}` : t.mtype === 'bp' ? 'Tension artérielle' : t.unit || ''),
+                    'button',
+                    { type: 'button', class: 'row', onclick: () => measureForm(null, t.id) },
+                    h(
+                      'span',
+                      { class: 'row-text' },
+                      h('span', { class: 'row-title' }, labelOf(t)),
+                      h('span', { class: 'row-sub' }, last ? `Dernière : ${measureValueText(last, t)} · ${fmtDate(last.at)}` : t.mtype === 'bp' ? 'Tension artérielle' : t.unit || ''),
+                    ),
+                    last ? valueBadge(last, t) : null,
+                    icon('add', 'row-chev'),
                   ),
-                  last ? valueBadge(last, t) : null,
-                  icon('add', 'row-chev'),
+                  t,
                 ),
                 h('a', { class: 'icon-btn', href: `#/sante/mesure/${t.id}`, 'aria-label': `Historique ${t.name}` }, icon('history')),
               );
@@ -626,6 +634,7 @@ function measuresBody() {
           )
         : emptyState('Aucun type de mesure pour l’instant (poids, tension, glycémie, ferritine…).', 'Créer un type de mesure', newType),
       types.length ? addButton('Nouveau type de mesure', newType) : null,
+      types.length ? editHint() : null,
     ],
   };
 }

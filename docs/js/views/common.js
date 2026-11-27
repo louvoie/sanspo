@@ -1,7 +1,9 @@
 // Éléments partagés entre les écrans : lignes de liste, regroupement par jour,
 // et formulaire de création / modification des éléments de listes.
 
-import { h, icon, field, textInput, numInput, segmented, openSheet, toast, safe, buzz } from '../ui.js';
+import { h, icon, field, textInput, numInput, segmented, openSheet, toast, safe, buzz, longPress } from '../ui.js';
+import { refresh } from '../nav.js';
+import { item as currentItem } from '../store.js';
 import { KINDS, fmtNum, parseNum, isNum, refText, normalizeOrder, reorder, firstGrapheme } from '../model.js';
 import { itemsOf, saveItem, newId, entriesOf, commit } from '../store.js';
 import { dayKey, dayLabel } from '../time.js';
@@ -118,6 +120,17 @@ export function choiceContent(it, sub) {
   return [it.name, sub ? h('small', sub) : null];
 }
 
+/** Appui long sur un bouton : ouvre la fiche de l'élément (nom, icône…). Les saisies restent liées. */
+export function editable(el, it) {
+  return longPress(el, async () => {
+    if (await editItem(it.kind, currentItem(it.id) || it)) refresh();
+  });
+}
+
+export function editHint() {
+  return h('p', { class: 'hint center' }, 'Appui long sur un bouton : modifier son nom ou son icône. L’historique est conservé.');
+}
+
 /** Nom précédé de l'icône, pour les listes et titres. */
 export const labelOf = (it) => (it ? (it.icon ? `${it.icon} ${it.name}` : it.name) : 'Élément supprimé');
 
@@ -184,7 +197,11 @@ export function editItem(kind, existing = null, preset = {}) {
         drawIcon();
       }
     });
-    const content = [field('Nom', nameIn), field('Icône (facultative)', iconBtn, 'Avec une icône, elle s’affiche en grand et le nom en petit dessous.')];
+    const content = [
+      field('Nom', nameIn),
+      field('Icône (facultative)', iconBtn, 'Avec une icône, elle s’affiche en grand et le nom en petit dessous.'),
+      existing ? h('p', { class: 'hint' }, 'Changer le nom ou l’icône ne touche pas aux saisies : tout l’historique suit.') : null,
+    ];
     const collectors = [];
 
     if (kind === 'cardioMeasure') {

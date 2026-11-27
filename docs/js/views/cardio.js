@@ -7,7 +7,7 @@ import { state, itemsOf, entriesOf, getSetting, commit, putEntry, newId, itemNam
 import { fmtTimer, fmtDuration, fmtTime, fmtDate, dayKey, todayKey, fromInputDT } from '../time.js';
 import { parseNum, isNum, cardioMeasureText } from '../model.js';
 import { refresh } from '../nav.js';
-import { editItem, emptyState, dayGroups, sectionLabel, addButton, orderLink, choiceContent, labelOf } from './common.js';
+import { editItem, emptyState, dayGroups, sectionLabel, addButton, orderLink, choiceContent, labelOf, editable, editHint } from './common.js';
 
 let selected = null;
 let measureDraft = {};
@@ -65,24 +65,28 @@ function startScreen() {
             'div',
             { class: 'choice-grid' },
             acts.map((a) =>
-              h(
-                'button',
-                {
-                  type: 'button',
-                  class: 'choice' + (a.id === selected ? ' selected' : ''),
-                  'aria-pressed': String(a.id === selected),
-                  onclick: () => {
-                    selected = a.id;
-                    buzz(10);
-                    refresh();
+              editable(
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'choice' + (a.id === selected ? ' selected' : ''),
+                    'aria-pressed': String(a.id === selected),
+                    onclick: () => {
+                      selected = a.id;
+                      buzz(10);
+                      refresh();
+                    },
                   },
-                },
-                choiceContent(a),
+                  choiceContent(a),
+                ),
+                a,
               ),
             ),
           )
         : emptyState('Aucune activité cardio pour l’instant. Créez la première (course, vélo, rameur…).', 'Créer une activité', newActivity),
       acts.length ? addButton('Nouvelle activité', newActivity) : null,
+      acts.length ? editHint() : null,
       h('button', { type: 'button', class: 'btn btn-secondary mt', onclick: () => cardioForm(null) }, icon('edit'), 'Saisir une séance après coup'),
       recent.length ? sectionLabel('Dernières séances', h('a', { href: '#/cardio/historique', class: 'link-small' }, 'Tout voir')) : null,
       recent.length ? h('div', { class: 'card list' }, recent.map(cardioRow)) : null,

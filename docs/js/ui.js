@@ -81,6 +81,59 @@ export function buzz(pattern = 30) {
   }
 }
 
+// ---------- Appui long ----------
+
+/**
+ * Déclenche fn après un appui prolongé (ou un clic droit sur ordinateur).
+ * Le toucher normal garde son rôle ; celui qui suit un appui long est ignoré.
+ */
+export function longPress(el, fn, ms = 550) {
+  let timer = null;
+  let fired = false;
+  let x0 = 0;
+  let y0 = 0;
+  const cancel = () => {
+    clearTimeout(timer);
+    timer = null;
+  };
+  const fire = () => {
+    cancel();
+    if (fired) return;
+    fired = true;
+    buzz(30);
+    fn();
+  };
+  el.addEventListener('pointerdown', (ev) => {
+    if (ev.button > 0) return;
+    fired = false;
+    x0 = ev.clientX;
+    y0 = ev.clientY;
+    cancel();
+    timer = setTimeout(fire, ms);
+  });
+  el.addEventListener('pointermove', (ev) => {
+    if (timer && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 10) cancel();
+  });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, cancel);
+  el.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    fire();
+  });
+  el.addEventListener(
+    'click',
+    (ev) => {
+      if (fired) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        fired = false;
+      }
+    },
+    true,
+  );
+  el.classList.add('long-press');
+  return el;
+}
+
 // ---------- Messages ----------
 
 let toastTimer = null;

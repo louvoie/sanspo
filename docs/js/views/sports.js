@@ -5,7 +5,7 @@ import { itemsOf, entriesOf, commit, putEntry, newId, itemName, item } from '../
 import { fmtTime, fmtDate, fmtDuration, fromInputDT } from '../time.js';
 import { parseNum } from '../model.js';
 import { refresh } from '../nav.js';
-import { editItem, emptyState, dayGroups, sectionLabel, addButton, orderLink, choiceContent, labelOf } from './common.js';
+import { editItem, emptyState, dayGroups, sectionLabel, addButton, orderLink, choiceContent, labelOf, editable, editHint } from './common.js';
 
 export function sportForm(entry, itemId) {
   const editing = !!entry;
@@ -111,10 +111,11 @@ export function sportsMain() {
         ? h(
             'div',
             { class: 'choice-grid' },
-            acts.map((a) => h('button', { type: 'button', class: 'choice', onclick: () => sportForm(null, a.id) }, choiceContent(a))),
+            acts.map((a) => editable(h('button', { type: 'button', class: 'choice', onclick: () => sportForm(null, a.id) }, choiceContent(a)), a)),
           )
         : emptyState('Aucun sport pour l’instant. Créez le premier (yoga, natation, randonnée…).', 'Créer un sport', newSport),
       acts.length ? addButton('Nouveau sport', newSport) : null,
+      acts.length ? editHint() : null,
       recent.length ? sectionLabel('Dernières séances', h('a', { href: '#/sports/historique', class: 'link-small' }, 'Tout voir')) : null,
       recent.length ? h('div', { class: 'card list' }, recent.map(sportRow)) : null,
     ],
