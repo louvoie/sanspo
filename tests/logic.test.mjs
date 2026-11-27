@@ -88,6 +88,30 @@ test('repères : sens selon le mode de répétitions', () => {
   assert.equal(M.nextSign('-'), '');
 });
 
+// ---------- Ressenti par série ----------
+
+test('ressenti : cycle et non évalué par défaut', () => {
+  assert.equal(M.nextFeel(''), 'easy');
+  assert.equal(M.nextFeel('easy'), 'normal');
+  assert.equal(M.nextFeel('normal'), 'hard');
+  assert.equal(M.nextFeel('hard'), '');
+  assert.equal(M.nextFeel(undefined), 'easy');
+});
+
+test('ressenti : lignes par série combinées aux repères', () => {
+  const e = { sets: 3, reps: 10, marks: ['', '', 'heavier'], feel: ['normal', '', 'hard'] };
+  assert.deepEqual(M.setLines(e), ['Série 1 : ressentie normale', 'Série 3 : poids tenté plus lourd, ressentie difficile']);
+  const same = { sets: 3, marks: ['', 'lighter', ''], feel: ['normal', 'normal', 'normal'] };
+  assert.deepEqual(M.setLines(same), ['Ressenti : toutes les séries normales', 'Série 2 : a dû baisser le poids']);
+  assert.deepEqual(M.setLines({ sets: 3, marks: [] }), [], 'ancienne saisie sans ressenti');
+});
+
+test('icône : premier caractère visible, emoji composé compris', () => {
+  assert.equal(M.firstGrapheme(' 🏋️ salle'), '🏋️');
+  assert.equal(M.firstGrapheme('😵‍💫'), '😵‍💫');
+  assert.equal(M.firstGrapheme('   '), '');
+});
+
 // ---------- Ordre des listes ----------
 
 const names = (list) => list.map((x) => x.name).join(',');
@@ -162,7 +186,7 @@ function sampleData() {
   ];
   const entries = [
     { id: 'e1', kind: 'strength', itemId: 'presse', at: at(2026, 11, 26, 18), weight: 40, sets: 3, reps: 12, marks: ['', '', 'heavier'], note: 'gêne au genou droit en fin de série' },
-    { id: 'e2', kind: 'strength', itemId: 'curl', at: at(2026, 11, 26, 18, 20), weight: 6, sets: 3, reps: 'instinct', marks: ['', 'shorter', ''], note: '' },
+    { id: 'e2', kind: 'strength', itemId: 'curl', at: at(2026, 11, 26, 18, 20), weight: 6, sets: 3, reps: 'instinct', marks: ['', 'shorter', ''], feel: ['', '', ''], note: '' },
     { id: 'e3', kind: 'cardio', itemId: 'velo', at: at(2026, 11, 26, 17), durationSec: 32 * 60, intensity: 5, measures: [{ typeId: 'fcm', value: 142 }] },
     { id: 'e4', kind: 'sport', itemId: 'yoga', at: at(2026, 11, 25, 9), intensity: 3, durationMin: 45, note: '' },
     { id: 'e5', kind: 'symptom', itemId: 'migraine', at: at(2026, 11, 25, 8, 15), note: 'au réveil' },

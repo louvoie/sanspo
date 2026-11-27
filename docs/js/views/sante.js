@@ -2,11 +2,11 @@
 // mesures et analyses (valeurs simples, tension artérielle, bilan sanguin).
 
 import { h, icon, buzz, toast, safe, openSheet, confirmDialog, field, numInput, textArea, dateTimeInput, dateInput, segmented } from '../ui.js';
-import { itemsOf, entriesOf, commit, putEntry, newId, itemName, item } from '../store.js';
+import { itemsOf, entriesOf, commit, putEntry, newId, item } from '../store.js';
 import { dayKey, todayKey, addDays, fmtKey, fmtDate, fmtTime, fmtDateTime, fromInputDT, keyToTs, isKey } from '../time.js';
 import { parseNum, isNum, treatmentActiveOn, treatmentLabel, measureValueText, refText, isOut } from '../model.js';
 import { refresh, go } from '../nav.js';
-import { editItem, emptyState, dayGroups, sectionLabel, addButton, row, orderLink } from './common.js';
+import { editItem, emptyState, dayGroups, sectionLabel, addButton, row, orderLink, choiceContent, labelOf } from './common.js';
 
 const SUB_KEY = 'santeTab';
 
@@ -73,7 +73,7 @@ export function symptomForm(entry) {
     refresh();
   });
   const sheet = openSheet({
-    title: itemName(entry.itemId),
+    title: labelOf(item(entry.itemId)),
     content: [
       field('Date et heure', when),
       field('Note', note),
@@ -158,8 +158,7 @@ function symptomsBody() {
               h(
                 'button',
                 { type: 'button', class: 'choice tap', onclick: () => record(s) },
-                s.name,
-                h('small', `${count7.get(s.id) || 0} sur 7 jours`),
+                choiceContent(s, `${count7.get(s.id) || 0} sur 7 jours`),
               ),
             ),
           )
@@ -175,7 +174,7 @@ function symptomsBody() {
             { class: 'card list' },
             countRows.map((s) =>
               row({
-                title: s.name + (s.archived ? ' (archivé)' : ''),
+                title: labelOf(s) + (s.archived ? ' (archivé)' : ''),
                 right: h('span', { class: 'count' }, String(counts.get(s.id) || 0)),
                 href: `#/sante/symptome/${s.id}?du=${from}&au=${to}`,
               }),
@@ -368,7 +367,7 @@ function treatmentsBody() {
                 h(
                   'button',
                   { type: 'button', class: 'plain', onclick: () => treatmentForm(e) },
-                  h('span', { class: 'row-title' }, treatmentLabel(item(e.itemId))),
+                  h('span', { class: 'row-title' }, (item(e.itemId)?.icon ? item(e.itemId).icon + ' ' : '') + treatmentLabel(item(e.itemId))),
                   h('span', { class: 'row-sub' }, describeTreatment(e)),
                 ),
                 e.mode === 'ongoing' && !e.end ? h('button', { type: 'button', class: 'btn btn-secondary small-btn', onclick: () => addEndSheet(e) }, 'Ajouter une fin') : null,
@@ -381,7 +380,7 @@ function treatmentsBody() {
         ? h(
             'div',
             { class: 'choice-grid' },
-            trs.map((tr) => h('button', { type: 'button', class: 'choice', onclick: () => treatmentForm(null, tr.id) }, tr.name, tr.dosage ? h('small', tr.dosage) : null)),
+            trs.map((tr) => h('button', { type: 'button', class: 'choice', onclick: () => treatmentForm(null, tr.id) }, choiceContent(tr, tr.dosage))),
           )
         : emptyState('Aucun traitement pour l’instant.', 'Créer un traitement', newTreatment),
       trs.length ? addButton('Nouveau traitement', newTreatment) : null,
@@ -394,7 +393,7 @@ function treatmentsBody() {
               .filter((tr) => !tr.archived || entriesOf('treatment', (e) => e.itemId === tr.id).length)
               .map((tr) =>
                 row({
-                  title: tr.name + (tr.archived ? ' (archivé)' : ''),
+                  title: labelOf(tr) + (tr.archived ? ' (archivé)' : ''),
                   sub: `${entriesOf('treatment', (e) => e.itemId === tr.id).length} saisie(s)`,
                   href: `#/sante/traitement/${tr.id}`,
                 }),
@@ -543,7 +542,7 @@ function bilanForm() {
       inputWrap.hidden = !cb.checked;
       if (cb.checked) inp.focus();
     });
-    return { t, cb, inp, el: h('div', { class: 'bilan-row' }, h('label', { class: 'check-line' }, cb, h('span', t.name)), inputWrap) };
+    return { t, cb, inp, el: h('div', { class: 'bilan-row' }, h('label', { class: 'check-line' }, cb, h('span', labelOf(t))), inputWrap) };
   });
 
   const save = safe(async () => {
@@ -615,7 +614,7 @@ function measuresBody() {
                   h(
                     'span',
                     { class: 'row-text' },
-                    h('span', { class: 'row-title' }, t.name),
+                    h('span', { class: 'row-title' }, labelOf(t)),
                     h('span', { class: 'row-sub' }, last ? `Dernière : ${measureValueText(last, t)} · ${fmtDate(last.at)}` : t.mtype === 'bp' ? 'Tension artérielle' : t.unit || ''),
                   ),
                   last ? valueBadge(last, t) : null,

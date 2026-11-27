@@ -60,7 +60,7 @@ html {
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif, 'Noto Color Emoji', 'Segoe UI Emoji', 'Apple Color Emoji';
   font-size: 17px;
   line-height: 1.4;
   background: var(--bg);
@@ -637,6 +637,79 @@ a.row:active {
   border-color: var(--primary);
   background: var(--primary-soft);
 }
+.choice-icon {
+  font-size: 44px;
+  line-height: 1.1;
+}
+.choice-name {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--muted);
+  line-height: 1.2;
+}
+.choice:has(.choice-icon) {
+  min-height: 96px;
+  gap: 4px;
+}
+.choice-grid.small .choice:has(.choice-icon) {
+  min-height: 74px;
+}
+.choice-grid.small .choice-icon {
+  font-size: 30px;
+}
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+.emoji-btn {
+  aspect-ratio: 1;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 28px;
+  line-height: 1;
+}
+.emoji-btn.selected {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.icon-choose {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 8px 14px;
+  border: 1.5px dashed var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  font-weight: 650;
+  color: var(--primary);
+  text-align: left;
+}
+.icon-choose-emoji {
+  font-size: 38px;
+  line-height: 1;
+}
+.icon-choose-none {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--surface2);
+  font-size: 22px;
+}
+.ex-icon {
+  font-size: 30px;
+  line-height: 1;
+  margin-right: 4px;
+}
+.live-icon {
+  font-size: 64px;
+  line-height: 1.1;
+}
 .choice:active {
   transform: scale(0.97);
   background: var(--primary-soft);
@@ -1104,6 +1177,53 @@ a.row:active {
 .pastille.minus .pastille-s {
   color: var(--minus);
 }
+.feel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.feel-s {
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--muted);
+}
+.feel.easy {
+  border-color: #2563eb;
+  background: color-mix(in srgb, #2563eb 14%, var(--surface));
+}
+.feel.easy .feel-s {
+  color: #2563eb;
+}
+.feel.normal {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.feel.normal .feel-s {
+  color: var(--primary);
+}
+.feel.hard {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.feel.hard .feel-s {
+  color: var(--danger);
+}
+@media (prefers-color-scheme: dark) {
+  .feel.easy {
+    border-color: #60a5fa;
+  }
+  .feel.easy .feel-s {
+    color: #60a5fa;
+  }
+}
 .date-line {
   display: flex;
   align-items: center;
@@ -1255,6 +1375,9 @@ a.row:active {
 .pick-grid {
   display: grid;
   gap: 8px;
+}
+.pick-grid.cols-3 {
+  grid-template-columns: repeat(3, 1fr);
 }
 .pick-grid.cols-4 {
   grid-template-columns: repeat(4, 1fr);

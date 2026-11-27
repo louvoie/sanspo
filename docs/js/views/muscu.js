@@ -16,10 +16,12 @@ import {
   markSign,
   nextSign,
   signGlyph,
-  markLines,
+  setLines,
+  nextFeel,
+  FEELS,
 } from '../model.js';
 import { refresh } from '../nav.js';
-import { editItem, emptyState, dayGroups, addButton, orderLink } from './common.js';
+import { editItem, emptyState, dayGroups, addButton, orderLink, labelOf } from './common.js';
 
 const TAB_KEY = 'muscuTab';
 let expandedId = null;
@@ -38,10 +40,23 @@ const exEntries = (exId) => entriesOf('strength', (e) => e.itemId === exId);
 
 // ---------- Brouillon de saisie ----------
 
+const padTo = (arr, n) => {
+  const out = (arr || []).slice(0, n);
+  while (out.length < n) out.push('');
+  return out;
+};
+
 function draftFromEntry(e) {
-  const signs = (e.marks || []).map(markSign);
-  while (signs.length < e.sets) signs.push('');
-  return { entryId: e.id, at: e.at, weight: e.weight, sets: e.sets, reps: e.reps, signs: signs.slice(0, e.sets), note: e.note || '' };
+  return {
+    entryId: e.id,
+    at: e.at,
+    weight: e.weight,
+    sets: e.sets,
+    reps: e.reps,
+    signs: padTo((e.marks || []).map(markSign), e.sets),
+    feel: padTo(e.feel, e.sets),
+    note: e.note || '',
+  };
 }
 
 function makeDraft(ex) {
@@ -50,7 +65,8 @@ function makeDraft(ex) {
   const todayEntry = list.find((e) => dayKey(e.at) === today);
   if (todayEntry) return draftFromEntry(todayEntry);
   const d = strengthDefaults(ex, list, getSetting('freeWeights'));
-  return { entryId: null, at: null, weight: d.weight, sets: d.sets, reps: d.reps, signs: Array(d.sets).fill(''), note: '' };
+  // Repères et ressentis repartent toujours de zéro : seuls poids, séries et répétitions sont repris.
+  return { entryId: null, at: null, weight: d.weight, sets: d.sets, reps: d.reps, signs: Array(d.sets).fill(''), feel: Array(d.sets).fill(''), note: '' };
 }
 
 /** Enregistre un brouillon. Renvoie false si l'utilisatrice a renoncé. */
@@ -68,8 +84,8 @@ async function saveStrength(ex, d) {
     if (!ok) return false;
     for (const e of sameDay) ops.push({ delEntry: e.id });
   }
-  const signs = d.signs.slice(0, d.sets);
-  while (signs.length < d.sets) signs.push('');
+  const signs = padTo(d.signs, d.sets);
+  const feel = padTo(d.feel, d.sets);
   const previous = d.entryId ? state.entries.get(d.entryId) : null;
   ops.push({
     entry: {
@@ -80,6 +96,7 @@ async function saveStrength(ex, d) {
       sets: d.sets,
       reps: d.reps,
       marks: signs.map((s) => markCode(s, d.reps)),
+      feel,
       note: d.note.trim(),
     },
   });
@@ -132,18 +149,23 @@ function strengthEditor(ex, d, { onSave, onDelete }) {
   };
 
   const chooseSets = async () => {
-    const options = Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: String(i + 1) }));
-    const v = await pick({ title: 'Nombre de séries', options, current: d.sets, cols: 5, footer: otherNumber('Autre nombre', 50) });
+    const options = [3, 4, 5].map((n) => ({ value: n, label: String(n) }));
+    if (!options.some((o) => o.value === d.sets)) {
+      options.push({ value: d.sets, label: String(d.sets) });
+      options.sort((a, b) => a.value - b.value);
+    }
+    const v = await pick({ title: 'Nombre de séries', options, current: d.sets, cols: options.length, footer: otherNumber('Autre nombre', 50) });
     if (v !== undefined) {
       d.sets = v;
-      while (d.signs.length < v) d.signs.push('');
-      d.signs.length = v;
+      d.signs = padTo(d.signs, v);
+      d.feel = padTo(d.feel, v);
       draw();
     }
   };
 
   const chooseReps = async () => {
-    const options = [{ value: 'instinct', label: 'Instinct (non comptées)', wide: true }, ...Array.from({ length: 30 }, (_, i) => ({ value: i + 1, label: String(i + 1) }))];
+    const options = [{ value: 'instinct', label: 'Instinct (non comptées)', wide: true }, ...Array.from({ length: 15 }, (_, i) => ({ value: i + 1, label: String(i + 1) }))];
+    if (typeof d.reps === 'number' && d.reps > 15) options.push({ value: d.reps, label: String(d.reps) });
     const v = await pick({ title: 'Répétitions', options, current: d.reps, cols: 5, footer: otherNumber('Autre nombre', 500) });
     if (v !== undefined) {
       d.reps = v;
@@ -248,6 +270,28 @@ function strengthEditor(ex, d, { onSave, onDelete }) {
             },
             h('span', { class: 'pastille-n' }, String(i + 1)),
             h('span', { class: 'pastille-s' }, signGlyph(s) || '·'),
+          ),
+        ),
+      ),
+      h('div', { class: 'marks-head' }, h('span', 'Ressenti par série'), h('span', { class: 'hint' }, 'Facile → Normal → Difficile · non touché = non évalué')),
+      h(
+        'div',
+        { class: 'pastilles' },
+        d.feel.map((f, i) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              class: `feel ${f}`,
+              'aria-label': `Série ${i + 1} : ${FEELS[f] ? FEELS[f].label : 'non évaluée'}`,
+              onclick: () => {
+                d.feel[i] = nextFeel(f);
+                buzz(12);
+                draw();
+              },
+            },
+            h('span', { class: 'pastille-n' }, String(i + 1)),
+            h('span', { class: 'feel-s' }, FEELS[f] ? FEELS[f].short : '·'),
           ),
         ),
       ),
@@ -373,7 +417,13 @@ function exerciseCard(ex) {
       h(
         'button',
         { type: 'button', class: 'ex-main', 'aria-expanded': String(isOpen), onclick: toggle },
-        h('span', { class: 'ex-name' }, doneToday ? icon('check', 'ex-check') : null, ex.name),
+        h(
+          'span',
+          { class: 'ex-name' },
+          ex.icon ? h('span', { class: 'ex-icon', 'aria-hidden': 'true' }, ex.icon) : null,
+          h('span', ex.name),
+          doneToday ? icon('check', 'ex-check') : null,
+        ),
         h('span', { class: 'ex-defaults' }, doneToday ? `Fait aujourd’hui · ${summary}` : summary),
       ),
       h(
@@ -447,7 +497,7 @@ export function muscuMain(tabParam) {
 
 function marksAndNote(e) {
   return [
-    ...markLines(e.marks).map((l) => h('span', { class: 'row-note' }, l)),
+    ...setLines(e).map((l) => h('span', { class: 'row-note' }, l)),
     e.note ? h('span', { class: 'row-note' }, `Difficultés : ${e.note}`) : null,
   ];
 }
@@ -484,7 +534,7 @@ function strengthRow(e, withName = true) {
     h(
       'span',
       { class: 'row-text' },
-      h('span', { class: 'row-title' }, withName ? (item(e.itemId)?.name ?? 'Exercice supprimé') : fmtDate(e.at)),
+      h('span', { class: 'row-title' }, withName ? labelOf(item(e.itemId)) : fmtDate(e.at)),
       h('span', { class: 'row-sub' }, `${strengthSummary(e)}${withName ? '' : ` · ${fmtTime(e.at)}`}`),
       marksAndNote(e),
     ),

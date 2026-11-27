@@ -5,7 +5,7 @@ import { itemsOf, entriesOf, commit, putEntry, newId, itemName, item } from '../
 import { fmtTime, fmtDate, fmtDuration, fromInputDT } from '../time.js';
 import { parseNum } from '../model.js';
 import { refresh } from '../nav.js';
-import { editItem, emptyState, dayGroups, sectionLabel, addButton, orderLink } from './common.js';
+import { editItem, emptyState, dayGroups, sectionLabel, addButton, orderLink, choiceContent, labelOf } from './common.js';
 
 export function sportForm(entry, itemId) {
   const editing = !!entry;
@@ -27,7 +27,7 @@ export function sportForm(entry, itemId) {
               drawActs();
             },
           },
-          a.name,
+          choiceContent(a),
         ),
       ),
     );
@@ -62,7 +62,7 @@ export function sportForm(entry, itemId) {
   });
 
   const sheet = openSheet({
-    title: editing ? 'Modifier la séance' : itemName(id),
+    title: editing ? 'Modifier la séance' : labelOf(item(id)),
     content: [
       editing || !id ? field('Activité', actGrid) : null,
       field('Intensité ressentie', intensity),
@@ -84,7 +84,7 @@ function sportRow(e) {
     h(
       'span',
       { class: 'row-text' },
-      h('span', { class: 'row-title' }, itemName(e.itemId)),
+      h('span', { class: 'row-title' }, labelOf(item(e.itemId))),
       h('span', { class: 'row-sub' }, parts.join(' · ')),
       e.note ? h('span', { class: 'row-note' }, e.note) : null,
     ),
@@ -111,7 +111,7 @@ export function sportsMain() {
         ? h(
             'div',
             { class: 'choice-grid' },
-            acts.map((a) => h('button', { type: 'button', class: 'choice', onclick: () => sportForm(null, a.id) }, a.name)),
+            acts.map((a) => h('button', { type: 'button', class: 'choice', onclick: () => sportForm(null, a.id) }, choiceContent(a))),
           )
         : emptyState('Aucun sport pour l’instant. Créez le premier (yoga, natation, randonnée…).', 'Créer un sport', newSport),
       acts.length ? addButton('Nouveau sport', newSport) : null,

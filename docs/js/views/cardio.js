@@ -7,7 +7,7 @@ import { state, itemsOf, entriesOf, getSetting, commit, putEntry, newId, itemNam
 import { fmtTimer, fmtDuration, fmtTime, fmtDate, dayKey, todayKey, fromInputDT } from '../time.js';
 import { parseNum, isNum, cardioMeasureText } from '../model.js';
 import { refresh } from '../nav.js';
-import { editItem, emptyState, dayGroups, sectionLabel, addButton, orderLink } from './common.js';
+import { editItem, emptyState, dayGroups, sectionLabel, addButton, orderLink, choiceContent, labelOf } from './common.js';
 
 let selected = null;
 let measureDraft = {};
@@ -77,7 +77,7 @@ function startScreen() {
                     refresh();
                   },
                 },
-                a.name,
+                choiceContent(a),
               ),
             ),
           )
@@ -142,6 +142,7 @@ function activeScreen(active) {
       'div',
       { class: 'live' },
       h('div', { class: 'live-badge' }, h('span', { class: 'dot' }), 'En cours'),
+      item(active.itemId)?.icon ? h('div', { class: 'live-icon', 'aria-hidden': 'true' }, item(active.itemId).icon) : null,
       h('div', { class: 'live-activity' }, itemName(active.itemId)),
       timerEl,
       h('div', { class: 'muted' }, `Démarrée à ${fmtTime(active.start)}${startedOtherDay ? ` le ${fmtDate(active.start)}` : ''}`),
@@ -167,7 +168,7 @@ function pendingScreen(entry) {
     'div',
     { class: 'done-head' },
     h('div', { class: 'big-check' }, icon('check')),
-    h('h2', `${itemName(entry.itemId)} terminé`),
+    h('h2', `${labelOf(item(entry.itemId))} terminé`),
     h('p', { class: 'muted' }, `Durée enregistrée : ${fmtDuration(entry.durationSec)}`),
   );
 
@@ -274,7 +275,7 @@ export function cardioForm(entry) {
               drawActs();
             },
           },
-          a.name,
+          choiceContent(a),
         ),
       ),
     );
@@ -345,7 +346,7 @@ function cardioRow(e) {
   return h(
     'button',
     { type: 'button', class: 'row', onclick: () => cardioForm(e) },
-    h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, itemName(e.itemId)), h('span', { class: 'row-sub' }, parts.join(' · '))),
+    h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, labelOf(item(e.itemId))), h('span', { class: 'row-sub' }, parts.join(' · '))),
     h('span', { class: 'row-date' }, fmtDate(e.at).slice(0, 5)),
   );
 }

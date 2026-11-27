@@ -2,7 +2,7 @@
 // et formulaire de création / modification des éléments de listes.
 
 import { h, icon, field, textInput, numInput, segmented, openSheet, toast, safe, buzz } from '../ui.js';
-import { KINDS, fmtNum, parseNum, isNum, refText, normalizeOrder, reorder } from '../model.js';
+import { KINDS, fmtNum, parseNum, isNum, refText, normalizeOrder, reorder, firstGrapheme } from '../model.js';
 import { itemsOf, saveItem, newId, entriesOf, commit } from '../store.js';
 import { dayKey, dayLabel } from '../time.js';
 
@@ -51,6 +51,75 @@ export function dayGroups(entries, renderEntry, { title } = {}) {
 export function addButton(label, onClick) {
   return h('button', { type: 'button', class: 'btn btn-ghost', onclick: onClick }, icon('add'), label);
 }
+
+// ---------- Icônes (emoji du téléphone : rien à télécharger) ----------
+
+const ICON_SETS = [
+  ['Sports', '🏃 🚶 🚴 🚲 🚣 🏊 🤽 🧗 🧘 🥾 🏋️ 🤸 🤾 ⛹️ 🏌️ ⛷️ 🏂 ⛸️ 🛹 🏄 🛶 🥋 🥊 🤺 🎾 🏓 🏸 ⚽ 🏀 🏐 🎯 🏹 💃 🐎 ⛰️ 🌊'],
+  ['Corps', '💪 🦵 🦶 🦴 🧠 🫀 🫁 👁️ 👂 👃 🦷 ✋ 🩸 🫃'],
+  ['Symptômes', '🤕 🤒 🤢 🤮 🤧 😴 🥱 😵‍💫 🥵 🥶 😣 😖 😰 🫨 😮‍💨 💤 🔥 ⚡ 💧 🌡️'],
+  ['Traitements', '💊 💉 🩹 🧴 🧪 🩺 🌿 🍵 🧊 ♨️ 🛁 🌬️'],
+  ['Mesures', '⚖️ ❤️ 💓 📏 📈 🍬 🥛 🍷 ⏱️ 🔋'],
+  ['Divers', '⭐ ✅ 📍 🎵 ☀️ 🌙 🔵 🟢 🟡 🟠 🔴 🟣'],
+].map(([title, list]) => [title, list.split(' ')]);
+
+/** Choix d'une icône. Renvoie l'emoji, '' pour « aucune », ou undefined si fermé. */
+export function pickIcon(current) {
+  return new Promise((resolve) => {
+    let chosen;
+    const choose = (v) => {
+      chosen = v;
+      buzz(12);
+      s.close();
+    };
+    const custom = textInput({ placeholder: 'Autre : tapez un emoji', maxlength: 16 });
+    const s = openSheet({
+      title: 'Icône',
+      onClose: () => resolve(chosen),
+      content: [
+        h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => choose('') }, 'Aucune icône (afficher le nom en grand)'),
+        ICON_SETS.map(([title, list]) => [
+          sectionLabel(title),
+          h(
+            'div',
+            { class: 'emoji-grid' },
+            list.map((e) => h('button', { type: 'button', class: 'emoji-btn' + (e === current ? ' selected' : ''), 'aria-label': e, onclick: () => choose(e) }, e)),
+          ),
+        ]),
+        sectionLabel('Autre emoji'),
+        h(
+          'div',
+          { class: 'inline-add' },
+          custom,
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn-primary',
+              onclick: () => {
+                const g = firstGrapheme(custom.value);
+                if (!g) return toast('Tapez un emoji avec le clavier du téléphone.', { error: true });
+                choose(g);
+              },
+            },
+            'OK',
+          ),
+        ),
+      ],
+    });
+  });
+}
+
+/** Contenu d'un bouton de choix : grande icône + nom en petit, ou nom seul en grand. */
+export function choiceContent(it, sub) {
+  if (it.icon) {
+    return [h('span', { class: 'choice-icon', 'aria-hidden': 'true' }, it.icon), h('span', { class: 'choice-name' }, it.name), sub ? h('small', sub) : null];
+  }
+  return [it.name, sub ? h('small', sub) : null];
+}
+
+/** Nom précédé de l'icône, pour les listes et titres. */
+export const labelOf = (it) => (it ? (it.icon ? `${it.icon} ${it.name}` : it.name) : 'Élément supprimé');
 
 // ---------- Ordre personnalisé ----------
 
@@ -101,7 +170,21 @@ export function editItem(kind, existing = null, preset = {}) {
     const it = existing ? { ...existing } : { id: newId(), kind, name: '', archived: false, createdAt: Date.now(), ...preset };
     let result = null;
     const nameIn = textInput({ value: it.name, placeholder: def.placeholder });
-    const content = [field('Nom', nameIn)];
+    const iconBtn = h('button', { type: 'button', class: 'icon-choose' });
+    const drawIcon = () =>
+      iconBtn.replaceChildren(
+        it.icon ? h('span', { class: 'icon-choose-emoji' }, it.icon) : h('span', { class: 'icon-choose-none' }, '＋'),
+        h('span', it.icon ? 'Changer l’icône' : 'Choisir une icône'),
+      );
+    drawIcon();
+    iconBtn.addEventListener('click', async () => {
+      const v = await pickIcon(it.icon || '');
+      if (v !== undefined) {
+        it.icon = v;
+        drawIcon();
+      }
+    });
+    const content = [field('Nom', nameIn), field('Icône (facultative)', iconBtn, 'Avec une icône, elle s’affiche en grand et le nom en petit dessous.')];
     const collectors = [];
 
     if (kind === 'cardioMeasure') {

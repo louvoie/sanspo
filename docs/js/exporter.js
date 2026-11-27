@@ -4,7 +4,7 @@
 import { dayKey, fmtKey, fmtTime, fmtDuration } from './time.js';
 import {
   strengthLine,
-  markLines,
+  setLines,
   treatmentLabel,
   treatmentOverlaps,
   measureValueText,
@@ -62,7 +62,7 @@ export function buildExport({ items, entries, from, to, sections }) {
         if (!inRange(key)) break;
         const ex = byId.get(e.itemId);
         const lines = [`- ${strengthLine(nameOf(e.itemId), e)}`];
-        for (const l of markLines(e.marks)) lines.push(`  - ${l}`);
+        for (const l of setLines(e)) lines.push(`  - ${l}`);
         if (e.note) lines.push(`  - Difficultés : ${oneLine(e.note)}`);
         push(key, ex?.tab === 'free' ? 'free' : 'machine', lines);
         break;

@@ -129,13 +129,43 @@ export const markText = (code) => MARKS[code]?.text || '';
 export const nextSign = (s) => (s === '' ? '+' : s === '+' ? '-' : '');
 export const signGlyph = (s) => (s === '+' ? '+' : s === '-' ? '−' : '');
 
-/** Lignes texte des repères : ["Série 3 : poids tenté plus lourd", …] */
-export function markLines(marks) {
+// Ressenti de chaque série. '' = non évalué (seul un choix explicite compte, « normal » compris).
+export const FEELS = {
+  easy: { short: 'Fac.', label: 'facile', plural: 'faciles' },
+  normal: { short: 'Norm.', label: 'normale', plural: 'normales' },
+  hard: { short: 'Diff.', label: 'difficile', plural: 'difficiles' },
+};
+export const nextFeel = (f) => ({ '': 'easy', easy: 'normal', normal: 'hard', hard: '' })[f || ''] ?? '';
+
+/**
+ * Lignes texte par série (repères + ressenti) :
+ * ["Série 3 : poids tenté plus lourd, ressentie difficile", …].
+ * Si toutes les séries ont le même ressenti, une seule ligne le résume.
+ */
+export function setLines(e) {
+  const n = e.sets || 0;
+  const marks = e.marks || [];
+  const feel = e.feel || [];
+  const allSame = n > 1 && feel.slice(0, n).length === n && feel.slice(0, n).every((f) => FEELS[f] && f === feel[0]);
   const out = [];
-  (marks || []).forEach((code, i) => {
-    if (MARKS[code]) out.push(`Série ${i + 1} : ${MARKS[code].text}`);
-  });
+  if (allSame) out.push(`Ressenti : toutes les séries ${FEELS[feel[0]].plural}`);
+  for (let i = 0; i < n; i++) {
+    const parts = [];
+    if (MARKS[marks[i]]) parts.push(MARKS[marks[i]].text);
+    if (!allSame && FEELS[feel[i]]) parts.push(`ressentie ${FEELS[feel[i]].label}`);
+    if (parts.length) out.push(`Série ${i + 1} : ${parts.join(', ')}`);
+  }
   return out;
+}
+
+/** Garde le premier caractère visible (un emoji, même composé). */
+export function firstGrapheme(s) {
+  const t = String(s || '').trim();
+  if (!t) return '';
+  if (typeof Intl.Segmenter === 'function') {
+    for (const { segment } of new Intl.Segmenter('fr', { granularity: 'grapheme' }).segment(t)) return segment;
+  }
+  return [...t][0];
 }
 
 export function strengthLine(name, e) {

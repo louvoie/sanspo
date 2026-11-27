@@ -7,7 +7,7 @@ import { KINDS, fmtNum, parseNum, isNum } from '../model.js';
 import { buildExport, EXPORT_SECTIONS } from '../exporter.js';
 import { makeBackup, parseBackup, backupFileName } from '../backup.js';
 import { refresh, go } from '../nav.js';
-import { editItem, emptyState, sectionLabel, row, itemSubtitle, moveItem } from './common.js';
+import { editItem, emptyState, sectionLabel, row, itemSubtitle, moveItem, labelOf } from './common.js';
 
 const el = h;
 // Élément tout juste déplacé : mis en évidence quelques secondes pour le suivre des yeux.
@@ -266,7 +266,7 @@ export function listsView(kind, query) {
   const edit = (it) => async () => {
     if (await editItem(kind, it)) refresh();
   };
-  const itemRow = (it) => row({ title: it.name, sub: itemSubtitle(it), onClick: edit(it) });
+  const itemRow = (it) => row({ title: labelOf(it), sub: itemSubtitle(it), onClick: edit(it) });
 
   // Ligne d'un élément actif : toucher le nom pour modifier, flèches pour changer sa place.
   const move = (it, dir) =>
@@ -286,7 +286,7 @@ export function listsView(kind, query) {
           'div',
           { class: 'row-pair ordered' + (it.id === lastMoved && Date.now() - lastMovedAt < 4000 ? ' just-moved' : '') },
           el('span', { class: 'order-num' }, String(i + 1)),
-          row({ title: it.name, sub: itemSubtitle(it), onClick: edit(it) }),
+          row({ title: labelOf(it), sub: itemSubtitle(it), onClick: edit(it) }),
           el(
             'span',
             { class: 'move-btns' },
