@@ -8,7 +8,7 @@ export const KINDS = {
   sport: { label: 'Autres sports', add: 'Nouveau sport', placeholder: 'Yoga, natation, randonnée…' },
   symptom: { label: 'Symptômes', add: 'Nouveau symptôme', placeholder: 'Migraine, douleur au genou…' },
   treatment: { label: 'Traitements', add: 'Nouveau traitement', placeholder: 'Nom du traitement' },
-  measureType: { label: 'Types de mesures', add: 'Nouveau type de mesure', placeholder: 'Poids, glycémie, ferritine…' },
+  measureType: { label: 'Mesures et analyses', add: 'Nouveau type de mesure', placeholder: 'Poids, glycémie, ferritine…' },
 };
 
 // ---------- Ordre des listes ----------
@@ -222,7 +222,20 @@ export function measureValueText(e, type) {
   return `${fmtNum(e.value)}${type?.unit ? ' ' + type.unit : ''}`;
 }
 
-export const isOut = (e, type) => outOfRange(type, e.value);
+/**
+ * Références applicables à une valeur : celles notées avec la valeur (bilan sanguin, propres au
+ * laboratoire du jour), sinon celles du type de mesure.
+ */
+export function refsFor(e, type) {
+  if (!type || type.mtype === 'bp') return type;
+  if (e && ('refMin' in e || 'refMax' in e)) return { ...type, refMin: e.refMin ?? null, refMax: e.refMax ?? null };
+  return type;
+}
+
+export const isOut = (e, type) => outOfRange(refsFor(e, type), e.value);
+
+/** Catégorie connue sans consulter l'historique (pour l'export) : 'blood' ou 'measure'. */
+export const isBloodEntry = (e, type) => (type?.category ? type.category === 'blood' : !!e.bilanId);
 
 export function cardioMeasureText(m, type) {
   const name = type?.name ?? 'Mesure';

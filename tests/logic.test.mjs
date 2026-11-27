@@ -259,6 +259,26 @@ test('export : résumé de la période', () => {
   assert.ok(md.includes('- Mesures : 2 valeurs, dont 1 hors des valeurs de référence'), md);
 });
 
+test('références propres à chaque bilan', () => {
+  const t = { mtype: 'simple', unit: 'µg/L', refMin: 30, refMax: 300, category: 'blood' };
+  const old = { value: 25, refMin: 20, refMax: 250 }; // ancien labo : 25 était normal
+  const now = { value: 25 }; // sans références notées : celles du type
+  assert.ok(!M.isOut(old, t));
+  assert.ok(M.isOut(now, t));
+  assert.equal(M.refText(M.refsFor(old, t)), 'réf. 20–250');
+  assert.ok(M.isBloodEntry({ bilanId: null }, t), 'analyse saisie seule = bilan sanguin');
+  assert.ok(!M.isBloodEntry({ bilanId: 'b' }, { category: 'measure' }));
+  assert.ok(M.isBloodEntry({ bilanId: 'b' }, {}), 'ancien type sans catégorie : déduit du bilan');
+});
+
+test('export : analyse avec références du jour', () => {
+  const items = [{ id: 'f', kind: 'measureType', name: 'Ferritine', unit: 'µg/L', refMin: 30, refMax: 300, category: 'blood', mtype: 'simple' }];
+  const entries = [{ id: 'x', kind: 'measure', itemId: 'f', at: at(2026, 11, 20, 9), value: 25, bilanId: null, refMin: 20, refMax: 250 }];
+  const md = buildExport({ items, entries, from: '2026-11-20', to: '2026-11-20', sections: ['measure'] });
+  assert.ok(md.includes('### Bilan sanguin\n- Ferritine : 25 µg/L (réf. 20–250)\n'), md);
+  assert.ok(!md.includes('hors valeurs'), md);
+});
+
 test('export : seulement les sections choisies', () => {
   const { items, entries } = sampleData();
   const md = buildExport({ items, entries, from: '2026-11-20', to: '2026-11-26', sections: ['cardio'] });

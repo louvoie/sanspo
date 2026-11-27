@@ -5,9 +5,23 @@ import { h, icon, buzz, toast, safe, openSheet, confirmDialog, field, numInput, 
 import { itemsOf, entriesOf, commit, putEntry, newId, item } from '../store.js';
 import { dayKey, todayKey, addDays, fmtKey, fmtDate, fmtTime, fmtDateTime, fromInputDT, keyToTs, isKey, weekStart } from '../time.js';
 import { lineChart, barChart } from '../charts.js';
-import { parseNum, isNum, treatmentActiveOn, treatmentLabel, measureValueText, refText, isOut } from '../model.js';
+import { parseNum, isNum, treatmentActiveOn, treatmentLabel, measureValueText, refText, isOut, refsFor } from '../model.js';
 import { refresh, go } from '../nav.js';
-import { editItem, emptyState, dayGroups, sectionLabel, addButton, row, orderLink, choiceContent, labelOf, editable, editHint, deleteWithUndo } from './common.js';
+import {
+  editItem,
+  emptyState,
+  dayGroups,
+  sectionLabel,
+  addButton,
+  row,
+  orderLink,
+  choiceContent,
+  labelOf,
+  editable,
+  editHint,
+  deleteWithUndo,
+  measureCategory,
+} from './common.js';
 
 const SUB_KEY = 'santeTab';
 
@@ -479,6 +493,9 @@ export function measureForm(entry, typeId) {
   const dia = numInput({ value: editing ? entry.dia : null, integer: true, placeholder: '80' });
   const pulse = numInput({ value: editing ? entry.pulse : null, integer: true, placeholder: 'facultatif' });
   const ref = refText(t);
+  // Analyse de sang : références du laboratoire modifiables avec le résultat.
+  const blood = !bp && measureCategory(t) === 'blood';
+  const refs = blood ? refInputs(editing && ('refMin' in entry || 'refMax' in entry) ? entry : t) : null;
 
   const save = safe(async () => {
     const at = fromInputDT(when.value);
@@ -496,11 +513,18 @@ export function measureForm(entry, typeId) {
       if (!isNum(v)) throw new Error('Indiquez une valeur.');
       data = { value: v };
     }
+    const ops = [];
+    if (refs) {
+      const r = refs.read(t.name);
+      Object.assign(data, r);
+      if (!editing) ops.push(refUpdateOp(t, r));
+    }
     const saved = { ...(entry || { id: newId(), kind: 'measure', bilanId: null }), itemId: t.id, at, ...data };
-    await putEntry(saved);
+    ops.unshift({ entry: saved });
+    await commit(ops.filter(Boolean));
     buzz(40);
     await sheet.close();
-    if (isOut(saved, t)) toast(`Enregistré — valeur hors des valeurs de référence (${ref}).`, { duration: 5000 });
+    if (isOut(saved, t)) toast(`Enregistré — valeur hors des valeurs de référence (${refText(refsFor(saved, t))}).`, { duration: 5000 });
     else toast(editing ? 'Mesure modifiée.' : 'Mesure enregistrée.');
     refresh();
   });
@@ -518,7 +542,8 @@ export function measureForm(entry, typeId) {
     content: [
       bp
         ? h('div', { class: 'grid-3' }, field('Systolique', sys), field('Diastolique', dia), field('Pouls', pulse))
-        : field(`Valeur${t.unit ? ` (${t.unit})` : ''}`, value, ref || null),
+        : field(`Valeur${t.unit ? ` (${t.unit})` : ''}`, value, blood ? null : ref || null),
+      refs ? refs.el : null,
       bp ? h('p', { class: 'hint' }, 'En mmHg ; pouls en battements par minute.') : null,
       field('Date et heure', when),
       editing && entry.bilanId ? h('p', { class: 'hint' }, 'Résultat saisi dans un bilan sanguin.') : null,
@@ -549,19 +574,45 @@ export function measureForm(entry, typeId) {
   if (!editing) setTimeout(() => (bp ? sys : value).focus(), 260);
 }
 
+/** Champs « Référence min / max », préremplis avec les références connues (ce ne sont pas des mesures). */
+function refInputs(refs) {
+  const min = numInput({ value: refs?.refMin ?? null, placeholder: 'min' });
+  const max = numInput({ value: refs?.refMax ?? null, placeholder: 'max' });
+  const el = h('div', { class: 'ref-inputs' }, h('span', { class: 'ref-label' }, 'Réf. labo'), min, h('span', { class: 'muted' }, 'à'), max);
+  const read = (name) => {
+    const a = parseNum(min.value);
+    const b = parseNum(max.value);
+    if (Number.isNaN(a) || Number.isNaN(b)) throw new Error(`Valeur de référence illisible pour « ${name} ».`);
+    if (isNum(a) && isNum(b) && a > b) throw new Error(`Références inversées pour « ${name} » (minimum au-dessus du maximum).`);
+    return { refMin: a, refMax: b };
+  };
+  return { el, read };
+}
+
+/** Si les références saisies diffèrent de celles du type, elles deviennent les nouvelles références. */
+function refUpdateOp(t, refs) {
+  if ((t.refMin ?? null) === refs.refMin && (t.refMax ?? null) === refs.refMax) return null;
+  return { item: { ...t, refMin: refs.refMin, refMax: refs.refMax } };
+}
+
 function bilanForm() {
-  const types = itemsOf('measureType').filter((t) => t.mtype !== 'bp');
+  const types = itemsOf('measureType').filter((t) => t.mtype !== 'bp' && measureCategory(t) === 'blood');
   const when = dateTimeInput(Date.now());
   const rows = types.map((t) => {
     const cb = h('input', { type: 'checkbox', class: 'check' });
     const inp = numInput({});
-    const ref = refText(t);
-    const inputWrap = h('div', { class: 'bilan-input', hidden: true }, inp, h('span', { class: 'unit' }, t.unit || ''), ref ? h('span', { class: 'hint' }, ref) : null);
+    const refs = refInputs(t);
+    const inputWrap = h(
+      'div',
+      { class: 'bilan-input', hidden: true },
+      h('div', { class: 'bilan-value' }, inp, h('span', { class: 'unit' }, t.unit || '')),
+      refs.el,
+    );
     cb.addEventListener('change', () => {
       inputWrap.hidden = !cb.checked;
       if (cb.checked) inp.focus();
     });
-    return { t, cb, inp, el: h('div', { class: 'bilan-row' }, h('label', { class: 'check-line' }, cb, h('span', labelOf(t))), inputWrap) };
+    return { t, cb, inp, refs, el: h('div', { class: 'bilan-row' }, h('label', { class: 'check-line' }, cb, h('span', labelOf(t))), inputWrap) };
   });
 
   const save = safe(async () => {
@@ -575,19 +626,23 @@ function bilanForm() {
     for (const r of chosen) {
       const v = parseNum(r.inp.value);
       if (!isNum(v)) throw new Error(`Valeur manquante ou illisible pour « ${r.t.name} ».`);
-      const e = { id: newId(), kind: 'measure', itemId: r.t.id, at, value: v, bilanId };
+      const refs = r.refs.read(r.t.name);
+      const e = { id: newId(), kind: 'measure', itemId: r.t.id, at, value: v, bilanId, ...refs };
       if (isOut(e, r.t)) out++;
       ops.push({ entry: e });
+      const upd = refUpdateOp(r.t, refs);
+      if (upd) ops.push(upd);
     }
     await commit(ops);
     buzz(50);
     await sheet.close();
-    toast(`Bilan enregistré : ${ops.length} résultat${ops.length > 1 ? 's' : ''}${out ? `, dont ${out} hors valeurs de référence` : ''}.`, { duration: 5000 });
+    const n = chosen.length;
+    toast(`Bilan enregistré : ${n} résultat${n > 1 ? 's' : ''}${out ? `, dont ${out} hors valeurs de référence` : ''}.`, { duration: 5000 });
     refresh();
   });
 
   const newType = async () => {
-    const it = await editItem('measureType', null, { mtype: 'simple' });
+    const it = await editItem('measureType', null, { mtype: 'simple', category: 'blood' });
     if (it) {
       await sheet.close();
       bilanForm();
@@ -599,55 +654,66 @@ function bilanForm() {
     content: [
       field('Date et heure du bilan', when),
       sectionLabel('Analyses présentes dans le bilan'),
-      h('div', { class: 'card pad stack' }, rows.map((r) => r.el)),
-      h('button', { type: 'button', class: 'btn btn-link left', onclick: newType }, icon('add'), 'Nouveau type d’analyse'),
+      h('p', { class: 'hint' }, 'Cochez chaque analyse, puis notez le résultat. Les références sont celles du dernier bilan : corrigez-les si le laboratoire en indique d’autres.'),
+      rows.length ? h('div', { class: 'card pad stack' }, rows.map((r) => r.el)) : h('p', { class: 'muted' }, 'Aucune analyse créée pour l’instant.'),
+      h('button', { type: 'button', class: 'btn btn-link left', onclick: newType }, icon('add'), 'Nouvelle analyse'),
       h('div', { class: 'sheet-actions' }, h('button', { type: 'button', class: 'btn btn-primary btn-big', onclick: save }, 'Enregistrer le bilan')),
     ],
   });
 }
 
+function measureRows(types) {
+  return h(
+    'div',
+    { class: 'card list' },
+    types.map((t) => {
+      const last = entriesOf('measure', (e) => e.itemId === t.id)[0];
+      return h(
+        'div',
+        { class: 'row-pair' },
+        editable(
+          h(
+            'button',
+            { type: 'button', class: 'row', onclick: () => measureForm(null, t.id) },
+            h(
+              'span',
+              { class: 'row-text' },
+              h('span', { class: 'row-title' }, labelOf(t)),
+              h(
+                'span',
+                { class: 'row-sub' },
+                last ? `Dernière : ${measureValueText(last, t)} · ${fmtDate(last.at)}` : t.mtype === 'bp' ? 'Tension artérielle' : [t.unit, refText(t)].filter(Boolean).join(' · '),
+              ),
+            ),
+            last ? valueBadge(last, t) : null,
+            icon('add', 'row-chev'),
+          ),
+          t,
+        ),
+        h('a', { class: 'icon-btn', href: `#/sante/mesure/${t.id}`, 'aria-label': `Historique ${t.name}` }, icon('history')),
+      );
+    }),
+  );
+}
+
 function measuresBody() {
   const types = itemsOf('measureType');
-  const hasSimple = types.some((t) => t.mtype !== 'bp');
-  const newType = async () => {
-    const it = await editItem('measureType');
+  const measures = types.filter((t) => measureCategory(t) === 'measure');
+  const analyses = types.filter((t) => measureCategory(t) === 'blood');
+  const create = (category) => async () => {
+    const it = await editItem('measureType', null, { category, mtype: 'simple' });
     if (it) refresh();
   };
   return {
-    actions: [{ icon: 'list', label: 'Gérer les types de mesures', href: '#/listes/measureType?retour=sante%2Fmesures' }],
+    actions: [{ icon: 'list', label: 'Gérer les mesures et analyses', href: '#/listes/measureType?retour=sante%2Fmesures' }],
     body: [
-      hasSimple ? h('button', { type: 'button', class: 'btn btn-secondary mt', onclick: bilanForm }, icon('add'), 'Saisir un bilan sanguin') : null,
-      sectionLabel('Nouvelle mesure', types.length > 1 ? orderLink('measureType', 'sante/mesures') : null),
-      types.length
-        ? h(
-            'div',
-            { class: 'card list' },
-            types.map((t) => {
-              const last = entriesOf('measure', (e) => e.itemId === t.id)[0];
-              return h(
-                'div',
-                { class: 'row-pair' },
-                editable(
-                  h(
-                    'button',
-                    { type: 'button', class: 'row', onclick: () => measureForm(null, t.id) },
-                    h(
-                      'span',
-                      { class: 'row-text' },
-                      h('span', { class: 'row-title' }, labelOf(t)),
-                      h('span', { class: 'row-sub' }, last ? `Dernière : ${measureValueText(last, t)} · ${fmtDate(last.at)}` : t.mtype === 'bp' ? 'Tension artérielle' : t.unit || ''),
-                    ),
-                    last ? valueBadge(last, t) : null,
-                    icon('add', 'row-chev'),
-                  ),
-                  t,
-                ),
-                h('a', { class: 'icon-btn', href: `#/sante/mesure/${t.id}`, 'aria-label': `Historique ${t.name}` }, icon('history')),
-              );
-            }),
-          )
-        : emptyState('Aucun type de mesure pour l’instant (poids, tension, glycémie, ferritine…).', 'Créer un type de mesure', newType),
-      types.length ? addButton('Nouveau type de mesure', newType) : null,
+      sectionLabel('Mesures', measures.length > 1 ? orderLink('measureType', 'sante/mesures') : null),
+      measures.length ? measureRows(measures) : h('p', { class: 'muted' }, 'Poids, tension, tour de taille… : créez vos mesures.'),
+      addButton('Nouvelle mesure', create('measure')),
+      sectionLabel('Bilan sanguin', analyses.length > 1 ? orderLink('measureType', 'sante/mesures') : null),
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: bilanForm }, icon('add'), 'Saisir un bilan sanguin'),
+      analyses.length ? h('div', { class: 'mt' }, measureRows(analyses)) : h('p', { class: 'muted' }, 'Ferritine, glycémie, vitamine D… : créez vos analyses, avec leurs valeurs de référence.'),
+      addButton('Nouvelle analyse', create('blood')),
       types.length ? editHint() : null,
     ],
   };
@@ -694,7 +760,11 @@ export function measureDetail(id) {
                   'span',
                   { class: 'row-text' },
                   h('span', { class: 'row-title' }, measureValueText(e, t)),
-                  h('span', { class: 'row-sub' }, fmtDateTime(e.at) + (e.bilanId ? ' · bilan sanguin' : '')),
+                  h(
+                    'span',
+                    { class: 'row-sub' },
+                    [fmtDateTime(e.at), e.bilanId ? 'bilan sanguin' : null, 'refMin' in e || 'refMax' in e ? refText(refsFor(e, t)) : null].filter(Boolean).join(' · '),
+                  ),
                 ),
                 valueBadge(e, t),
               ),

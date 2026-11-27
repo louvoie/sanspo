@@ -1013,15 +1013,32 @@ a.row:active {
   border-bottom: 0;
 }
 .bilan-input {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 4px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   margin: 2px 0 8px 38px;
 }
-.bilan-input .hint {
-  grid-column: 1 / -1;
-  margin: 0;
+.bilan-value {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ref-inputs {
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.ref-inputs .input {
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 16px;
+}
+.ref-label {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--muted);
 }
 .unit {
   color: var(--muted);

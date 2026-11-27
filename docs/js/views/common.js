@@ -141,6 +141,16 @@ export async function deleteWithUndo(entries, message) {
   });
 }
 
+/**
+ * Catégorie d'un type de mesure : 'measure' (poids, tension…) ou 'blood' (analyse de bilan sanguin).
+ * Les types créés avant cette distinction sont classés en analyse s'ils ont déjà servi dans un bilan.
+ */
+export function measureCategory(t) {
+  if (!t) return 'measure';
+  if (t.category) return t.category;
+  return entriesOf('measure', (e) => e.itemId === t.id && e.bilanId).length ? 'blood' : 'measure';
+}
+
 /** Appui long sur un bouton : ouvre la fiche de l'élément (nom, icône…). Les saisies restent liées. */
 export function editable(el, it) {
   return longPress(el, async () => {
@@ -160,7 +170,9 @@ export const labelOf = (it) => (it ? (it.icon ? `${it.icon} ${it.name}` : it.nam
 /** Éléments affichés ensemble (même liste, même onglet pour les exercices), dans l'ordre. */
 export function siblings(it) {
   const list = itemsOf(it.kind);
-  return it.kind === 'exercise' ? list.filter((e) => (e.tab || 'machine') === (it.tab || 'machine')) : list;
+  if (it.kind === 'exercise') return list.filter((e) => (e.tab || 'machine') === (it.tab || 'machine'));
+  if (it.kind === 'measureType') return list.filter((t) => measureCategory(t) === measureCategory(it));
+  return list;
 }
 
 /** Déplace un élément : -1 (avant), +1 (après) ou 'first'. */
@@ -191,7 +203,7 @@ export function itemSubtitle(it) {
     }
     case 'measureType': {
       if (it.mtype === 'bp') return 'Tension artérielle (mmHg), pouls facultatif';
-      return [it.unit, refText(it)].filter(Boolean).join(' · ');
+      return [measureCategory(it) === 'blood' ? 'Analyse de sang' : null, it.unit, refText(it)].filter(Boolean).join(' · ');
     }
     default:
       return '';
@@ -379,23 +391,32 @@ export function editItem(kind, existing = null, preset = {}) {
 
     if (kind === 'measureType') {
       it.mtype = it.mtype || 'simple';
+      it.category = existing ? measureCategory(existing) : it.category || 'measure';
       const used = existing && entriesOf('measure', (e) => e.itemId === it.id).length > 0;
       const unit = textInput({ value: it.unit || '', placeholder: 'kg, g/L, µg/L…', maxlength: 20 });
       const refMin = numInput({ value: it.refMin });
       const refMax = numInput({ value: it.refMax });
+      const refHint = h('p', { class: 'hint' });
       const simpleBox = h(
         'div',
         { class: 'subbox' },
         field('Unité', unit),
-        h('p', { class: 'hint' }, 'Valeurs de référence du laboratoire (facultatives). Une valeur en dehors sera signalée.'),
-        h('div', { class: 'grid-2' }, field('Minimum', refMin), field('Maximum', refMax)),
+        refHint,
+        h('div', { class: 'grid-2' }, field('Référence minimum', refMin), field('Référence maximum', refMax)),
       );
       const bpHint = h('p', { class: 'hint' }, 'Deux valeurs (systolique et diastolique, en mmHg) et le pouls facultatif.');
+      const formField = h('div');
       const sync = () => {
+        if (it.category === 'blood') it.mtype = 'simple';
         simpleBox.hidden = it.mtype === 'bp';
         bpHint.hidden = it.mtype !== 'bp';
+        formField.hidden = it.category === 'blood';
+        refHint.textContent =
+          it.category === 'blood'
+            ? 'Valeurs de référence du laboratoire (facultatives), modifiables aussi à chaque bilan. Une valeur en dehors sera signalée.'
+            : 'Valeurs de référence (facultatives). Une valeur en dehors sera signalée.';
       };
-      const seg = segmented(
+      const formSeg = segmented(
         [
           { value: 'simple', label: 'Valeur simple', disabled: used },
           { value: 'bp', label: 'Tension artérielle', disabled: used },
@@ -406,8 +427,20 @@ export function editItem(kind, existing = null, preset = {}) {
           sync();
         },
       );
+      formField.append(field('Forme', formSeg, used ? 'La forme ne peut plus changer : des valeurs sont déjà saisies.' : null));
+      const catSeg = segmented(
+        [
+          { value: 'measure', label: 'Mesure' },
+          { value: 'blood', label: 'Analyse de sang', disabled: it.mtype === 'bp' },
+        ],
+        it.category,
+        (v) => {
+          it.category = v;
+          sync();
+        },
+      );
       sync();
-      content.push(field('Forme', seg, used ? 'La forme ne peut plus changer : des valeurs sont déjà saisies.' : null), simpleBox, bpHint);
+      content.push(field('Catégorie', catSeg, 'Les analyses de sang se saisissent dans « Bilan sanguin ».'), formField, simpleBox, bpHint);
       collectors.push(() => {
         if (it.mtype === 'bp') {
           it.unit = 'mmHg';
@@ -473,7 +506,7 @@ export function editItem(kind, existing = null, preset = {}) {
     );
 
     const sheet = openSheet({
-      title: existing ? `Modifier « ${existing.name} »` : def.add,
+      title: existing ? `Modifier « ${existing.name} »` : kind === 'measureType' && preset.category === 'blood' ? 'Nouvelle analyse de sang' : def.add,
       content,
       onClose: () => resolve(result),
     });

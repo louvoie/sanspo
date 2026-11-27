@@ -13,6 +13,8 @@ import {
   cardioMeasureText,
   isNum,
   fmtNum,
+  refsFor,
+  isBloodEntry,
 } from './model.js';
 
 export const EXPORT_SECTIONS = [
@@ -123,11 +125,12 @@ export function buildExport({ items, entries, from, to, sections }) {
       case 'measure': {
         if (!inRange(key)) break;
         const t = byId.get(e.itemId);
+        const refs = refsFor(e, t);
         let s = `- ${nameOf(e.itemId)} : ${measureValueText(e, t)}`;
-        const ref = refText(t);
+        const ref = refText(refs);
         if (ref) s += ` (${ref})`;
-        if (outOfRange(t, e.value)) s += ' — hors valeurs de référence';
-        push(key, e.bilanId ? 'bilan' : 'measure', [s]);
+        if (outOfRange(refs, e.value)) s += ' — hors valeurs de référence';
+        push(key, isBloodEntry(e, t) ? 'bilan' : 'measure', [s]);
         break;
       }
       default:
@@ -215,7 +218,7 @@ function buildSummary(sorted, sel, inRange, byId, nameOf) {
   }
   if (sel.has('measure')) {
     const list = of('measure');
-    const out = list.filter((e) => outOfRange(byId.get(e.itemId), e.value)).length;
+    const out = list.filter((e) => outOfRange(refsFor(e, byId.get(e.itemId)), e.value)).length;
     if (list.length) lines.push(`- Mesures : ${plural(list.length, 'valeur', 'valeurs')}${out ? `, dont ${out} hors des valeurs de référence` : ''}`);
   }
   return lines;

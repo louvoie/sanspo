@@ -8,7 +8,7 @@ import { buildExport, EXPORT_SECTIONS } from '../exporter.js';
 import { makeBackup, parseBackup, backupFileName } from '../backup.js';
 import { refresh, go } from '../nav.js';
 import { syncThemeCache } from '../theme.js';
-import { editItem, emptyState, sectionLabel, row, itemSubtitle, moveItem, labelOf } from './common.js';
+import { editItem, emptyState, sectionLabel, row, itemSubtitle, moveItem, labelOf, measureCategory } from './common.js';
 
 const el = h;
 // Élément tout juste déplacé : mis en évidence quelques secondes pour le suivre des yeux.
@@ -328,6 +328,13 @@ export function listsView(kind, query) {
     activeBlock = [
       m.length ? [sectionLabel('Machines'), orderedRows(m)] : null,
       f.length ? [sectionLabel('Poids libres'), orderedRows(f)] : null,
+    ];
+  } else if (kind === 'measureType') {
+    const m = active.filter((t) => measureCategory(t) === 'measure');
+    const b = active.filter((t) => measureCategory(t) === 'blood');
+    activeBlock = [
+      m.length ? [sectionLabel('Mesures'), orderedRows(m)] : null,
+      b.length ? [sectionLabel('Bilan sanguin'), orderedRows(b)] : null,
     ];
   } else activeBlock = orderedRows(active);
 
